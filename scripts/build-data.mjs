@@ -162,7 +162,8 @@ async function buildPrices(trades) {
   for (const t of datesOf.keys()) {
     if (t === RULES.benchmark) { must.unshift(t); continue; }
     if (missing[t] && missing[t] > addDays(today, -CONFIG.priceRetryMissingDays)) continue;
-    if (!tickers[t] || !history[t] || lastTrade(t) >= activeFrom) must.push(t);
+    const suspect = history[t] && hasImpossibleJump({ c: history[t].m }); // recheck it against daily prices
+    if (!tickers[t] || !history[t] || suspect || lastTrade(t) >= activeFrom) must.push(t);
     else if (tickers[t].f <= addDays(today, -CONFIG.priceStaleDays)) stale.push(t);
   }
   stale.sort((a, b) => (tickers[a].f < tickers[b].f ? -1 : 1));

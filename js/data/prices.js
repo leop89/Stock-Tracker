@@ -3,7 +3,7 @@
 // day number (days since 1970-01-01). A ticker missing from it has no usable price.
 import { ENDPOINTS, RULES } from "../config.js";
 import { fetchJSON } from "../lib/net.js";
-import { isoToMs, DAY_MS } from "../lib/format.js";
+import { isoToMs, addDays, DAY_MS } from "../lib/format.js";
 
 /** Closes below this are corrupt quotes (Yahoo has some at $0.0000006), not prices. */
 export const MIN_PRICE = 0.01;
@@ -51,4 +51,31 @@ export function thinHistory(hist, dates, tail = 22) {
   for (let i = Math.max(0, hist.t.length - tail); i < hist.t.length; i++) keep.add(i);
   const idx = [...keep].sort((a, b) => a - b);
   return { t: idx.map((i) => hist.t[i]), c: idx.map((i) => +hist.c[i].toPrecision(6)) };
+}
+
+/* ---------- Copying trades (data/history.json, loaded only by the What if tab) ---------- */
+
+export const monthOf = (day) => { const d = new Date(day * DAY_MS); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+
+/** The first day you could act on a disclosure: the day after it was filed. */
+export const copyDate = (filed) => addDays(filed, 1);
+
+/**
+ * What the What if tab needs for one ticker: closes on the days you could have copied a
+ * trade, the latest close, and month-end closes for the chart (m[0] is month number m0).
+ * All from one download, because adjusted prices from different days don't mix.
+ */
+export function copyHistory(hist, dates) {
+  const { t, c } = thinHistory(hist, dates, 1);
+  const m0 = monthOf(hist.t[0]);
+  const m = [];
+  hist.t.forEach((day, i) => { m[monthOf(day) - m0] = +hist.c[i].toPrecision(5); });
+  for (let i = 1; i < m.length; i++) m[i] ??= m[i - 1]; // halted all month
+  return { t, c, m0, m };
+}
+
+export async function loadHistory({ fresh = false } = {}) {
+  const json = await fetchJSON(ENDPOINTS.history, { fresh, timeout: 45_000 });
+  if (!json?.tickers) throw new Error("Price history is incomplete");
+  return json.tickers;
 }

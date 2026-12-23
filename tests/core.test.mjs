@@ -355,6 +355,17 @@ import { groupDisclosures, buildFeeds, memberFeed, tickerFeed, feedTickers, opml
 
 import { identifyAsset, tidyCompany } from "../js/data/assets.js";
 
+import { copyHistory, copyDate } from "../js/data/prices.js";
+
+describe("copy history", () => {
+  test("keeps copy days, the latest close and month ends, filling halted months", () => {
+    const day = (iso) => Date.parse(`${iso}T00:00:00Z`) / 86400000;
+    const hist = { t: ["2024-01-30", "2024-01-31", "2024-02-01", "2024-04-02", "2024-04-03"].map(day), c: [10, 11, 12, 13, 14] };
+    assert.equal(copyDate("2024-01-31"), "2024-02-01");
+    assert.deepEqual(copyHistory(hist, ["2024-02-01"]), { t: [day("2024-02-01"), day("2024-04-03")], c: [12, 14], m0: 2024 * 12, m: [11, 12, 12, 14] });
+  });
+});
+
 describe("filing links", () => {
   test("round-trip official URLs and refuse everything else", () => {
     const uuid = "6f1f9b5e-0a1b-4c2d-8e3f-123456789abc";

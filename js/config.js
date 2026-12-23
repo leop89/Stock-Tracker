@@ -10,6 +10,7 @@ export const ENDPOINTS = {
   archive: "./data/archive.json",
   roster: "./data/roster.json",
   prices: "./data/prices.json",
+  history: "./data/history.json",
   yahooPage: "https://finance.yahoo.com/quote/",
   congressMember: (slug, bioguide) => `https://www.congress.gov/member/${slug}/${bioguide}`
 };

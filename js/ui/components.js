@@ -1,8 +1,9 @@
 // Small render helpers shared by every view. All return SafeHTML via html``.
 import { html, raw } from "../lib/html.js";
 import { icon } from "./icons.js";
-import { fmtPct, fmtPts, signClass, isBuy, isSell, sideLabel, fmtDate } from "../lib/format.js";
+import { fmtPct, fmtPts, signClass, isBuy, isSell, sideLabel, fmtDate, plural } from "../lib/format.js";
 import { RULES } from "../config.js";
+import { filingUrl } from "../data/filings.js";
 import { AREA_LABELS } from "../data/areas.js";
 
 export const ticker = (t) =>
@@ -25,13 +26,28 @@ export function side(type) {
 export const star = (t, on) =>
   html`<button type="button" class="star-btn" data-action="toggle-watch" data-ticker="${t}" aria-pressed="${on ? "true" : "false"}" aria-label="${on ? "Remove" : "Add"} ${t} ${on ? "from" : "to"} watchlist">${icon("star", { size: 15 })}</button>`;
 
+export const follow = (name, on) =>
+  html`<button type="button" class="star-btn" data-action="toggle-follow" data-member="${name}" aria-pressed="${on ? "true" : "false"}" aria-label="${on ? "Unfollow" : "Follow"} ${name}">${icon("star", { size: 15 })}</button>`;
+
+/** Link to the official House or Senate filing; nothing if we don't have one. */
+export function filingLink(row, { label = "" } = {}) {
+  const url = filingUrl(row.filing);
+  if (!url) return "";
+  const senate = url.includes("senate.gov");
+  const title = senate ? "Official Senate filing. The Senate site asks you to accept its terms first; if you land on its home page, accept and click this again." : "Official House filing (PDF)";
+  return html`<a class="${label ? "btn btn--sm" : "filing-link"}" href="${url}" target="_blank" rel="noopener noreferrer" title="${title}" ${label ? "" : raw('aria-label="Official filing"')}>${icon("file", { size: label ? 13 : 15 })}${label}</a>`;
+}
+
+/** Disclosure date with how long it took. */
+export const disclosed = (row) => html`<span class="cell-stack"><span>${fmtDate(row.filed)}</span><small>${filed(row)}</small></span>`;
+
 export function filed(row) {
   if (typeof row.delayDays !== "number") return html`<span class="delay">—</span>`;
   const title = `Filed ${fmtDate(row.filed)}: ${row.delayDays} days after the trade`;
   if (row.late) {
-    return html`<span class="flag flag--late" title="${title}. The STOCK Act limit is ${RULES.lateFilingDays} days.">${icon("clock", { size: 12 })}${row.delayDays}d late</span>`;
+    return html`<span class="flag flag--late" title="${title}. The STOCK Act limit is ${RULES.lateFilingDays} days.">${icon("clock", { size: 12 })}${row.delayDays} days, late</span>`;
   }
-  return html`<span class="delay" title="${title}">${row.delayDays}d</span>`;
+  return html`<span class="delay" title="${title}">${plural(row.delayDays, "day")}</span>`;
 }
 
 export function overlap(row) {
@@ -44,10 +60,9 @@ export function perf(p, type) {
   if (!isBuy(type) && !isSell(type)) return html`<span class="is-muted">—</span>`;
   if (p === undefined) return html`<span class="skel" style="width:58px;height:12px;margin-left:auto"></span>`;
   if (p === null) return html`<span class="is-muted" title="No price history for this ticker">n/a</span>`;
-  const label = isSell(type) ? "vs S&P, after sale" : "vs S&P";
-  return html`<span class="perf" title="Stock ${fmtPct(p.ret)} since the trade; S&P 500 ${fmtPct(p.bench)} over the same period">
+  return html`<span class="perf" title="Stock ${fmtPct(p.ret)} since they ${isSell(type) ? "sold" : "bought"}; S&P 500 ${fmtPct(p.bench)} over the same period">
     <span class="${signClass(p.ret)}">${fmtPct(p.ret)}</span>
-    <small class="${signClass(p.edge)}">${fmtPts(p.edge)} ${label}</small>
+    <small class="${signClass(p.edge)}">${fmtPts(p.edge)} vs S&P</small>
   </span>`;
 }
 

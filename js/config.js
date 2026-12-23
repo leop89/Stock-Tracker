@@ -1,6 +1,8 @@
 // All tunable numbers and endpoints in one place.
 
-export const APP_VERSION = "2.1.0";
+export const APP_VERSION = "2.2.0";
+
+export const SITE_URL = "https://leop89.github.io/Stock-Tracker/";
 
 export const ENDPOINTS = {
   // Snapshots written by .github/workflows/refresh-data.yml; all the browser ever loads
@@ -29,7 +31,6 @@ export const RULES = {
   outlierZ: 2,
   consensusWindowDays: 90,
   consensusMinMembers: 2,
-  freshDays: 14,
   /** Committee data is current-only, so older trades aren't matched against it. */
   overlapMaxAgeDays: 730,
   leaderboardMinBuys: 10,
@@ -38,6 +39,8 @@ export const RULES = {
 
 export const UI = {
   tradesPageSize: 25,
+  latestPageSize: 15,
+  latestPreviewRows: 5,
   profileTradeRows: 40,
   chartMinMonths: 12,
   chartMaxMonths: 180,
@@ -49,5 +52,7 @@ export const STALE_DATA_MS = 3 * 24 * 60 * 60 * 1000;
 
 export const STORAGE = {
   watchlist: "congress_watchlist_v1", // kept from v1 so existing stars survive
+  members: "cst.members",
+  lastSeen: "cst.lastSeen", // when the newest data this visitor has looked at was built
   theme: "cst.theme"
 };

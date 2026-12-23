@@ -22,15 +22,17 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
 ## Features
 
 - **Overview:** KPIs, monthly buy/sell activity (chart or table), buy and sell volume by party, consensus buys (tickers several members bought in the same window) and the 20 most-traded tickers.
-- **Trades explorer:** every filing, sortable and paginated. Filter by buys or sells, or show only unusually large trades. Each row shows filing delay, committee overlap, return since the trade and trade-size score.
+- **Latest:** newly disclosed filings, newest first, with anything added since your last visit marked. Each one links to the official House or Senate document.
+- **Alerts:** Atom feeds for every new trade, for each member and for each recently traded ticker (`feeds/`). Star members and tickers, then copy their links or download the lot as one file for a feed reader.
+- **Trades explorer:** every filing, sortable and paginated. Filter by buys or sells, or show only unusually large trades. Each row shows the disclosure date and delay, a link to the official filing, committee overlap, return since the trade and trade-size score.
 - **Performance:** a leaderboard of whose purchases beat SPY over the same holding periods, with beat rates.
 - **Member profiles:** committees, filing behavior, top tickers, yearly activity and recent trades with returns. They open in a drawer and can be deep-linked.
-- **Filters:** chamber, party, date range (presets or custom), watchlist, late filings, committee overlap, ticker and free-text search, with live counts on every toggle.
+- **Filters:** chamber, party, date range (presets or custom), watchlist (members and tickers), late filings, committee overlap, ticker and free-text search, with live counts on every toggle.
 - **Shareable state:** every view is a URL. `#tab=trades&chamber=senate&late=1&member=…` restores the exact screen.
 - **Ticker hover cards** with price, 1-month sparkline and filing stats. Click a ticker to filter by it.
 - **CSV export** of whatever you're looking at.
 - **Light and dark themes** that follow the OS by default.
-- **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>3</kbd> tabs, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
+- **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>4</kbd> tabs, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
 
 ## How the data works
 
@@ -40,6 +42,7 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
    Capitol Trades API ───────► data/trades.json    filed Jul 2026 onward
    congress-legislators ─────► data/roster.json    party + committees, current and former members
    Yahoo Finance ────────────► data/prices.json    closes on every trade date + last month
+ all of the above ─────────► feeds/*.xml         alert feeds, rewritten only when something changes
  Browser ── loads only these files (same origin, no third parties)
 ```
 
@@ -57,6 +60,7 @@ Filings scanned from paper are only captured where Capitol Trades covers them. E
 The browser and the job share the same normalizers (`js/data/normalize.js`, `js/data/roster.js`), so the snapshot and the live fallback can't drift. If a source fails, the job keeps the previous file, commits whatever did work, and fails the run so GitHub emails the owner. The site shows a warning when its data is more than three days old.
 
 **Definitions**
+- *New* means this site first saw the trade after your last visit. The daily job stamps each trade when it first appears; your last visit is remembered only in your browser.
 - *Amount* is the midpoint of the disclosed range (for example, $1,001–$15,000 becomes $8,000).
 - *Late* means disclosed more than 45 days after the trade (the STOCK Act limit).
 - *Committee overlap* fires when a ticker's industry falls in an area one of the member's **current** committees oversees. It's a heuristic lead, not evidence of wrongdoing.
@@ -65,7 +69,7 @@ The browser and the job share the same normalizers (`js/data/normalize.js`, `js/
 
 ## Architecture
 
-No framework and no build step: native ES modules, about 3,900 lines including CSS.
+No framework and no build step: native ES modules, about 4,000 lines including CSS.
 
 ```
 index.html            static shell (header, filter bar, tabs, drawer)
@@ -76,10 +80,10 @@ js/
   main.js             controller: store, selectors, render loop, actions, URL sync
   lib/                html (escape-by-default templates), store, format, net
   data/               sources, archive (packed files), normalize, roster, prices, areas, demo
-  core/               analytics + filters: pure functions, fully unit-tested
+  core/               analytics, filters, feeds: pure functions, fully unit-tested
   ui/                 icons, components, menus, overlays, charts, views/*
 scripts/build-data.mjs  the scheduled data job
-tests/                node --test unit tests (43)
+tests/                node --test unit tests
 ```
 
 Design decisions worth knowing:
@@ -95,7 +99,7 @@ Any static server works. ES modules don't load from `file://`.
 
 ```bash
 python3 -m http.server 8080     # then open http://localhost:8080
-npm test                        # 43 unit tests, Node 20+
+npm test                        # unit tests, Node 20+
 node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 ```
 
@@ -106,8 +110,8 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 43 unit tests (`npm test`) run in CI on every push.
-- An automated accessibility audit (axe-core) shows zero violations across overview, trades, profile and performance, in both themes.
+- 48 unit tests (`npm test`) run in CI on every push.
+- An automated accessibility audit (axe-core) shows zero violations across overview, latest, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.
 

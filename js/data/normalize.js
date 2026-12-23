@@ -1,5 +1,6 @@
 // Turn each source's raw rows into one record shape. Pure; shared by the browser and
 // the scheduled data job (scripts/build-data.mjs).
+import { encodeFiling } from "./filings.js";
 import { toISODate, daysBetween, sideOf } from "../lib/format.js";
 
 /**
@@ -15,6 +16,8 @@ import { toISODate, daysBetween, sideOf } from "../lib/format.js";
  * @property {1|-1|0} side     buy, sell, other (derived from type)
  * @property {number} amount      USD, midpoint of the disclosed range
  * @property {string} partyDirect "D" | "R" | "I" | "N/A" (when the source says)
+ * @property {string} filing     code for the official filing (see filings.js), "" if unknown
+ * @property {string} added      ISO time this site first saw the trade, "" if before that was tracked
  * @property {string} sector      source sector slug, if any
  */
 
@@ -50,7 +53,9 @@ export function makeTrade(f) {
     side: sideOf(String(f.type || "").toLowerCase()),
     amount: typeof f.amount === "number" && f.amount > 0 ? f.amount : 0,
     partyDirect: f.partyDirect === "D" || f.partyDirect === "R" || f.partyDirect === "I" ? f.partyDirect : "N/A",
-    sector: f.sector || ""
+    sector: f.sector || "",
+    filing: f.filing || "",
+    added: f.added || ""
   };
 }
 
@@ -85,7 +90,8 @@ export function normalizeCapitolTrades(rows) {
       type: tx.txType,
       amount,
       partyDirect: partyFromText(pol.party),
-      sector: issuer.sector
+      sector: issuer.sector,
+      filing: encodeFiling(tx.filingURL)
     });
   }).filter(isUsable);
 }

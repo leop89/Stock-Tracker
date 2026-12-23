@@ -9,6 +9,7 @@ on:
     paths:
       - "scripts/**"
       - "js/data/**"
+      - "js/core/feeds.js"
       - ".github/workflows/refresh-data.yml"
 
 permissions:
@@ -43,7 +44,8 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data
+          mkdir -p feeds
+          git add data feeds
           if git diff --cached --quiet; then
             echo "No data changes."
           else

@@ -137,3 +137,14 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 **Still open**
 - `data/` is committed daily, so the repository grows by roughly half a megabyte a day. Fine for years, but the history will eventually need trimming.
 - The UI checks in CI are syntax-only; the browser tests are run by hand.
+
+---
+
+# v2.2: reasons to come back
+
+- **Official filings.** Every trade links to its House or Senate document. Only house.gov and senate.gov addresses are accepted from the data sources; anything else is dropped.
+- **Latest tab.** Trades grouped by filing and ordered by when they became public, with new ones marked since the visitor's last visit.
+- **Alerts without a server.** The daily job writes Atom feeds for everyone, each member and each recently traded ticker. They contain no "generated at" time, so a feed only changes when it has something new.
+- **Trades table.** Disclosure date replaces a bare day count, and chamber moved under the member's name to make room.
+
+**Limits:** feeds update once a day, and there are no built-in emails or phone notifications, because those need a server that stores people's addresses.

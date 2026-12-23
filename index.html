@@ -11,6 +11,7 @@
   <meta property="og:title" content="Congressional Stock Tracker">
   <meta property="og:description" content="Stock trades by members of Congress: late filings, committee overlap and performance vs the S&P 500.">
   <meta property="og:type" content="website">
+  <link rel="alternate" type="application/atom+xml" title="New congressional stock trades" href="feeds/all.xml">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script>
@@ -41,6 +42,9 @@
   <link rel="modulepreload" href="js/data/prices.js">
   <link rel="modulepreload" href="js/core/analytics.js">
   <link rel="modulepreload" href="js/core/filters.js">
+  <link rel="modulepreload" href="js/data/filings.js">
+  <link rel="modulepreload" href="js/core/feeds.js">
+  <link rel="modulepreload" href="js/ui/views/latest.js">
   <link rel="modulepreload" href="js/ui/icons.js">
   <link rel="modulepreload" href="js/ui/menu.js">
   <link rel="modulepreload" href="js/ui/overlays.js">
@@ -104,6 +108,7 @@
     <div class="tabs-row">
       <div class="tabs" role="tablist" aria-label="Views">
         <button type="button" role="tab" id="tab-overview" class="tab" data-action="set-tab" data-value="overview" aria-controls="view-overview"></button>
+        <button type="button" role="tab" id="tab-latest" class="tab" data-action="set-tab" data-value="latest" aria-controls="view-latest"></button>
         <button type="button" role="tab" id="tab-trades" class="tab" data-action="set-tab" data-value="trades" aria-controls="view-trades"></button>
         <button type="button" role="tab" id="tab-performance" class="tab" data-action="set-tab" data-value="performance" aria-controls="view-performance"></button>
       </div>
@@ -111,6 +116,7 @@
     </div>
 
     <section id="view-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="-1"></section>
+    <section id="view-latest" role="tabpanel" aria-labelledby="tab-latest" tabindex="-1" hidden></section>
     <section id="view-trades" role="tabpanel" aria-labelledby="tab-trades" tabindex="-1" hidden></section>
     <section id="view-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="-1" hidden></section>
   </main>

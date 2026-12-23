@@ -47,7 +47,7 @@ export function renderFilterbar({ filters, anchor, counts, rosterReady }) {
       ${icon("calendar", { size: 15 })}<span>${rangeLabel(filters, anchor)}</span>${icon("chevronDown", { size: 14 })}
     </button>
     <span class="filterbar__divider" aria-hidden="true"></span>
-    ${chipToggle({ key: "watch", label: "Watchlist", iconName: "star", on: filters.watch, count: counts?.watch ?? null, title: "Only tickers you've starred" })}
+    ${chipToggle({ key: "watch", label: "Watchlist", iconName: "star", on: filters.watch, count: counts?.watch ?? null, title: "Only members and tickers you've starred" })}
     ${chipToggle({ key: "late", label: "Disclosed late", iconName: "clock", on: filters.late, count: counts?.late ?? null, title: "Disclosed more than 45 days after the trade" })}
     ${chipToggle({ key: "overlap", label: "Committee overlap", iconName: "scale", on: filters.overlap, count: rosterReady ? counts?.overlap ?? null : null, title: "Trades in industries the member's committees oversee" })}
     <div class="filterbar__end">
@@ -114,7 +114,7 @@ export function shortcutsMenu() {
   const row = (k, d) => html`<div class="menu__item" style="cursor:default">${d}<span class="menu__hint">${k.map((x) => html`<span class="kbd">${x}</span> `)}</span></div>`;
   return html`<div class="menu__label">Keyboard shortcuts</div>
     ${row(["/"], "Search")}
-    ${row(["1"], "Overview")}${row(["2"], "Trades")}${row(["3"], "Performance")}
+    ${row(["1"], "Overview")}${row(["2"], "Latest")}${row(["3"], "Trades")}${row(["4"], "Performance")}
     ${row(["Esc"], "Close panel or menu")}
     ${row(["?"], "Show shortcuts")}`;
 }

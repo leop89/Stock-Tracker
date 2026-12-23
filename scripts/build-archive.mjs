@@ -62,11 +62,11 @@ function parseCSV(text) {
 const BUCKETS = new Set([1, 1001, 15001, 50001, 100001, 250001, 500001, 1000001, 5000001, 25000001, 50000001, 1000000]);
 
 /** Reshape a Stock Watcher row to match the official set. */
-function watcherRow(x, docId) {
+function watcherRow(x, docId, docUrl) {
   const [min, max] = (String(x.amount).replace(/,/g, "").match(/\d+/g) ?? []).map(Number);
   const type = String(x.type).toLowerCase();
   return {
-    docId, chamber: "house", member: { name: x.representative }, owner: String(x.owner).toLowerCase(), assetType: "stock",
+    docId, provenance: { sourceUrl: docUrl }, chamber: "house", member: { name: x.representative }, owner: String(x.owner).toLowerCase(), assetType: "stock",
     ticker: x.ticker === "--" ? "" : x.ticker, assetDescription: x.asset_description,
     side: type.includes("purchase") ? "buy" : type.includes("sale") ? "sell" : "exchange",
     transactedAt: toISODate(x.transaction_date), filedAt: toISODate(x.disclosure_date),
@@ -80,8 +80,8 @@ async function earlyHouse() {
   if (!csv || !json) throw new Error("early House data not found");
   const from2020 = parseCSV(csv.toString("utf8"))
     .filter((x) => !/\b(bond|treasury|t-bill|notes?)\b/i.test(x.asset_description))
-    .map((x) => watcherRow(x, x.ptr_link)).filter((x) => x.filedAt >= "2020-01-01" && x.filedAt < HOUSE_OFFICIAL_FROM);
-  const before = JSON.parse(json.toString("utf8")).map((x) => watcherRow(x, x.filing_id)).filter((x) => x.filedAt < "2020-01-01");
+    .map((x) => watcherRow(x, x.ptr_link, x.ptr_link)).filter((x) => x.filedAt >= "2020-01-01" && x.filedAt < HOUSE_OFFICIAL_FROM);
+  const before = JSON.parse(json.toString("utf8")).map((x) => watcherRow(x, x.filing_id, x.source_url)).filter((x) => x.filedAt < "2020-01-01");
   return [...from2020, ...before].filter((x) => x.clean);
 }
 

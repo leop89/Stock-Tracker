@@ -4,7 +4,7 @@
 //   store (filters, tab, …) ──► memoized selectors ──► views (pure template functions)
 //   DOM events ──► data-action dispatcher ──► store.set() ──► render() on next frame
 
-import { APP_VERSION, RULES, STALE_DATA_MS, STORAGE, UI } from "./config.js";
+import { APP_VERSION, RULES, SITE_URL, STALE_DATA_MS, STORAGE, UI } from "./config.js";
 import { html, mount } from "./lib/html.js";
 import { createStore, memoize } from "./lib/store.js";
 import { fmtInt, fmtMoney, fmtDate, fmtPct, relativeTime, sideLabel } from "./lib/format.js";
@@ -12,18 +12,21 @@ import { loadData } from "./data/sources.js";
 import { createRosterIndex } from "./data/roster.js";
 import { getDemoTrades, getDemoRoster } from "./data/demo.js";
 import { loadPrices, recentQuote, yahooUrl } from "./data/prices.js";
+import { filingUrl } from "./data/filings.js";
 import { tradeAreas, AREA_LABELS } from "./data/areas.js";
 import {
   enrich, latestDate, summarize, topTickers, monthly, byParty, consensusBuys, tickerStats,
   memberYears, memberTopTickers, tradePerformance, buildLeaderboard, sortRows
 } from "./core/analytics.js";
-import { DEFAULT_FILTERS, applyFilters, encodeState, decodeState } from "./core/filters.js";
+import { DEFAULT_FILTERS, TABS, applyFilters, encodeState, decodeState } from "./core/filters.js";
+import { groupDisclosures, feedTickers, memberFeed, tickerFeed, opml, ALL_FEED } from "./core/feeds.js";
 import { icon } from "./ui/icons.js";
 import { openMenu, closeMenu, refreshMenu } from "./ui/menu.js";
 import { toast, setupHoverCard, trapFocus, releaseFocus } from "./ui/overlays.js";
 import { attachChartTips, monthlyTip, sparkline } from "./ui/charts.js";
 import { renderFilterbar, partyMenu, dateMenu, moreMenu, sourceMenu, shortcutsMenu } from "./ui/views/filterbar.js";
 import { renderOverview } from "./ui/views/overview.js";
+import { renderLatest, alertsMenu } from "./ui/views/latest.js";
 import { renderTrades } from "./ui/views/trades.js";
 import { renderPerformance } from "./ui/views/performance.js";
 import { renderProfile, profilePerfSummary } from "./ui/views/drawer.js";
@@ -38,7 +41,10 @@ const prefs = {
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ } }
 };
 
-let watchlist = new Set(prefs.get(STORAGE.watchlist, []));
+const watchlist = new Set(prefs.get(STORAGE.watchlist, [])); // tickers
+const following = new Set(prefs.get(STORAGE.members, [])); // members
+// What counts as new is fixed when the page opens, so it stays marked while you read.
+const lastSeen = prefs.get(STORAGE.lastSeen, "");
 const savedTheme = (() => { try { return localStorage.getItem(STORAGE.theme) || "system"; } catch { return "system"; } })();
 
 /* ======================================================================
@@ -74,6 +80,7 @@ const store = createStore({
   lbSort: { key: "rank", dir: 1 },
   theme: savedTheme,
   chartMode: "chart",
+  latest: { shown: UI.latestPageSize, open: [] },
   loading: true,
   error: "",
   source: null,
@@ -89,7 +96,7 @@ const store = createStore({
    ====================================================================== */
 let lastFiltered = null;
 const selectFiltered = memoize((rowsVersion, filters, watchVersion) => {
-  const next = applyFilters(data.rows, filters, { anchor: data.anchor, watchlist });
+  const next = applyFilters(data.rows, filters, { anchor: data.anchor, watchlist, following });
   // Starring a ticker only changes the count on the Watchlist chip. Keep the same array so
   // everything memoized on it stays valid.
   if (!filters.watch && lastFiltered?.filters === filters && lastFiltered.rowsVersion === rowsVersion) next.rows = lastFiltered.rows;
@@ -124,6 +131,10 @@ const selectTrades = memoize((rows, side, outliers, sort, priceStatus) => {
   const list = want || outliers ? rows.filter((r) => (!want || r.side === want) && (!outliers || r.z >= RULES.outlierZ)) : rows;
   return sortRows(list, sort, { perf: (r) => perfFor(r)?.edge ?? null });
 });
+
+const selectLatest = memoize((rows) => groupDisclosures(rows));
+const isNew = (g) => !!lastSeen && g.added > lastSeen;
+const selectNewCount = memoize((rows) => (lastSeen ? groupDisclosures(rows.filter((r) => r.added > lastSeen)).length : 0));
 
 const selectLeaderboard = memoize((rows, priceStatus) => {
   const buys = rows.filter((r) => r.side === 1);
@@ -182,10 +193,11 @@ function renderNotice(s) {
   </div>`);
 }
 
-function renderTabs(s, sc) {
+function renderTabs(s, rows) {
   const tabs = [
     { id: "overview", label: "Overview", i: "grid" },
-    { id: "trades", label: "Trades", i: "list", count: s.loading ? null : sc.length },
+    { id: "latest", label: "Latest", i: "bell", fresh: s.loading ? 0 : selectNewCount(rows) },
+    { id: "trades", label: "Trades", i: "list", count: s.loading ? null : rows.length },
     { id: "performance", label: "Performance", i: "trophy" }
   ];
   for (const t of tabs) {
@@ -193,10 +205,10 @@ function renderTabs(s, sc) {
     const selected = s.tab === t.id;
     el.setAttribute("aria-selected", String(selected));
     el.tabIndex = selected ? 0 : -1;
-    patch(el, html`${icon(t.i, { size: 15 })}${t.label}${t.count !== undefined && t.count !== null ? html`<span class="tab__count">${fmtInt(t.count)}</span>` : ""}`);
+    patch(el, html`${icon(t.i, { size: 15 })}${t.label}${t.count !== undefined && t.count !== null ? html`<span class="tab__count">${fmtInt(t.count)}</span>` : ""}${t.fresh ? html`<span class="tab__count tab__count--new">${fmtInt(t.fresh)} new</span>` : ""}`);
     $(`view-${t.id}`).hidden = !selected;
   }
-  const sum = s.loading ? null : selectSummary(sc);
+  const sum = s.loading ? null : selectSummary(rows);
   patch($("tabsMeta"), sum ? html`<strong>${fmtInt(sum.count)}</strong> trades · <strong>${fmtInt(sum.members)}</strong> members · <strong>${fmtMoney(sum.volume)}</strong> est. volume` : "");
 }
 
@@ -217,13 +229,19 @@ function renderActiveView(s, rows) {
     }));
     const wrap = changed && $("monthlyChart");
     if (wrap) attachChartTips(wrap, (i) => ov.monthly[i], monthlyTip);
+  } else if (s.tab === "latest") {
+    patch($("view-latest"), renderLatest({
+      groups: selectLatest(rows), shown: s.latest.shown, open: s.latest.open, isNew, newCount: selectNewCount(rows),
+      loading: s.loading, following, watchlist, perfFor
+    }));
+    if (!s.loading && s.source?.asOf) prefs.set(STORAGE.lastSeen, new Date(s.source.asOf).toISOString());
   } else if (s.tab === "trades") {
     const list = tradeList(s, rows);
     const pageCount = Math.max(1, Math.ceil(list.length / UI.tradesPageSize));
     const pageNo = Math.min(s.trades.page, pageCount);
     patch($("view-trades"), renderTrades({
       page: { rows: list.slice((pageNo - 1) * UI.tradesPageSize, pageNo * UI.tradesPageSize), size: UI.tradesPageSize },
-      total: list.length, pageCount, trades: { ...s.trades, page: pageNo }, watchlist, perfFor, loading: s.loading, now: Date.now()
+      total: list.length, pageCount, trades: { ...s.trades, page: pageNo }, watchlist, perfFor, loading: s.loading, isNew
     }));
   } else {
     const lb = selectLeaderboard(rows, s.priceStatus);
@@ -243,7 +261,7 @@ function renderDrawer(s) {
   const opening = drawer.hidden;
   patch($("drawerPanel"), renderProfile({
     name: s.member, rows, summary: summarize(rows), leg,
-    committees: data.index?.committees(leg) ?? [], hasCommittees: s.hasCommittees,
+    committees: data.index?.committees(leg) ?? [], hasCommittees: s.hasCommittees, isFollowed: following.has(s.member),
     years: memberYears(rows), topTickers: memberTopTickers(rows, 6), perfFor,
     perfSummary: profilePerfSummary(recentBuys.map(perfFor))
   }));
@@ -365,6 +383,13 @@ const hover = setupHoverCard({
 /* ======================================================================
    Export
    ====================================================================== */
+function download(filename, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function downloadCSV(filename, header, rows) {
   const esc = (v) => {
     let s = String(v ?? "");
@@ -372,10 +397,7 @@ function downloadCSV(filename, header, rows) {
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const csv = [header, ...rows].map((r) => r.map(esc).join(",")).join("\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  download(filename, csv, "text/csv;charset=utf-8");
 }
 
 function exportView() {
@@ -386,8 +408,8 @@ function exportView() {
       sortRows(selectLeaderboard(rows, s.priceStatus).rows, s.lbSort).map((r) => [r.rank, r.member, r.party, r.chamber, r.n, r.stocks, r.ret.toFixed(4), r.bench.toFixed(4), r.excess.toFixed(4), r.beatRate.toFixed(3)]));
   } else if (s.tab === "trades") {
     downloadCSV("congress-trades.csv",
-      ["Trade date", "Disclosed", "Days to disclose", "Late", "Member", "Party", "Chamber", "Ticker", "Asset", "Type", "Amount (midpoint)", "Size z", "Committee overlap", "Return since trade", "S&P since trade"],
-      tradeList(s, rows).map((r) => { const p = perfFor(r); return [r.date, r.filed, r.delayDays ?? "", r.late ? "yes" : "", r.member, r.party, r.chamber, r.ticker, r.company, sideLabel(r.type), r.amount, r.z.toFixed(2), r.overlap.map((o) => o.name).join("; "), p ? p.ret.toFixed(4) : "", p ? p.bench.toFixed(4) : ""]; }));
+      ["Trade date", "Disclosed", "Days to disclose", "Late", "Member", "Party", "Chamber", "Ticker", "Asset", "Type", "Amount (midpoint)", "Size z", "Committee overlap", "Return since trade", "S&P since trade", "Official filing"],
+      tradeList(s, rows).map((r) => { const p = perfFor(r); return [r.date, r.filed, r.delayDays ?? "", r.late ? "yes" : "", r.member, r.party, r.chamber, r.ticker, r.company, sideLabel(r.type), r.amount, r.z.toFixed(2), r.overlap.map((o) => o.name).join("; "), p ? p.ret.toFixed(4) : "", p ? p.bench.toFixed(4) : "", filingUrl(r.filing)]; }));
   } else {
     downloadCSV("congress-top-tickers.csv", ["Rank", "Ticker", "Asset", "Members", "Buys", "Sells", "Buy volume", "Sell volume", "Net flow", "Last trade"],
       sortRows(selectOverview(rows).top, s.topSort).map((t) => [t.rank, t.ticker, t.company, t.memberCount, t.buys, t.sells, t.buyVol, t.sellVol, t.net, t.last]));
@@ -404,12 +426,33 @@ async function copyLink() {
 /* ======================================================================
    Actions
    ====================================================================== */
-const setFilters = (patchF) => store.set((s) => ({ filters: { ...s.filters, ...patchF }, trades: { ...s.trades, page: 1 } }));
+const setFilters = (patchF) => store.set((s) => ({ filters: { ...s.filters, ...patchF }, trades: { ...s.trades, page: 1 }, latest: { shown: UI.latestPageSize, open: [] } }));
 const toggleSort = (current, key, defaultDir = -1) => (current.key === key ? { key, dir: -current.dir } : { key, dir: ["member", "ticker", "company", "chamber", "rank"].includes(key) ? 1 : defaultDir });
+
+const selectFeedTickers = memoize((rowsVersion) => feedTickers(data.rows));
+const watchlistFeeds = () => {
+  const has = selectFeedTickers(store.get().rowsVersion);
+  return [
+    ...[...following].map((m) => ({ title: `${m}: stock trades`, url: SITE_URL + memberFeed(m) })),
+    ...[...watchlist].filter((t) => has.has(t)).map((t) => ({ title: `${t}: trades by members of Congress`, url: SITE_URL + tickerFeed(t) }))
+  ];
+};
 
 const MENUS = {
   party: { render: () => partyMenu(store.get().filters), label: "Party" },
   date: { render: () => dateMenu(store.get().filters, data.anchor, { first: data.earliest, last: data.anchor }), label: "Date range", role: "dialog" },
+  alerts: {
+    render: () => {
+      const { ticker } = store.get().filters;
+      const has = selectFeedTickers(store.get().rowsVersion);
+      const tickers = [...new Set([...(ticker ? [ticker] : []), ...watchlist])].filter((t) => has.has(t));
+      return alertsMenu({
+        feeds: [{ label: "All new trades", path: ALL_FEED }, ...[...following].map((m) => ({ label: m, path: memberFeed(m) })), ...tickers.map((t) => ({ label: t, path: tickerFeed(t) }))].slice(0, 9),
+        canExport: watchlistFeeds().length > 0
+      });
+    },
+    label: "Get alerts", align: "end"
+  },
   more: { render: () => moreMenu({ theme: store.get().theme, sourceKind: store.get().source?.kind }), label: "More options", align: "end" },
   source: { render: () => { const s = store.get(); return sourceMenu({ source: s.source, loading: s.loading, rowCount: data.rows.length, hasCommittees: s.hasCommittees }); }, label: "Data source" },
   shortcuts: { render: shortcutsMenu, label: "Keyboard shortcuts", align: "end" }
@@ -432,6 +475,25 @@ const actions = {
     store.set((s) => ({ watchVersion: s.watchVersion + 1 }));
     toast(watchlist.has(t) ? `${t} added to watchlist` : `${t} removed from watchlist`, "star");
   },
+  "toggle-follow": (el) => {
+    const m = el.dataset.member;
+    if (following.has(m)) following.delete(m); else following.add(m);
+    prefs.set(STORAGE.members, [...following]);
+    store.set((s) => ({ watchVersion: s.watchVersion + 1 }));
+    toast(following.has(m) ? `Following ${m}` : `Unfollowed ${m}`, "star");
+  },
+  "toggle-disclosure": (el) => store.set((s) => {
+    const { open } = s.latest, k = el.dataset.key;
+    return { latest: { ...s.latest, open: open.includes(k) ? open.filter((x) => x !== k) : [...open, k] } };
+  }),
+  "more-latest": () => store.set((s) => ({ latest: { ...s.latest, shown: s.latest.shown + UI.latestPageSize } })),
+  "copy-feed": async (el) => {
+    const url = SITE_URL + el.dataset.value;
+    closeMenu();
+    try { await navigator.clipboard.writeText(url); toast("Feed link copied. Paste it into your feed reader."); }
+    catch { window.prompt("Copy this feed link:", url); }
+  },
+  "download-opml": () => { closeMenu(); download("congress-watchlist.opml", opml(watchlistFeeds()), "text/x-opml"); toast("Watchlist file downloaded", "download"); },
   "set-tab": (el) => { store.set({ tab: el.dataset.value }); },
   "set-side": (el) => store.set((s) => ({ trades: { ...s.trades, side: el.dataset.value, page: 1 } })),
   "toggle-outliers": (el) => store.set((s) => ({ trades: { ...s.trades, outliers: el.checked, page: 1 } })),
@@ -484,9 +546,9 @@ document.addEventListener("submit", (e) => {
 // Tabs: arrow-key navigation per WAI-ARIA tabs pattern
 $("tab-overview").parentElement.addEventListener("keydown", (e) => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-  const ids = ["overview", "trades", "performance"];
+  const ids = TABS;
   const i = ids.indexOf(store.get().tab);
-  const next = e.key === "Home" ? 0 : e.key === "End" ? 2 : (i + (e.key === "ArrowRight" ? 1 : -1) + 3) % 3;
+  const next = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length;
   e.preventDefault();
   store.set({ tab: ids[next] });
   requestAnimationFrame(() => $(`tab-${ids[next]}`).focus());
@@ -512,7 +574,7 @@ document.addEventListener("keydown", (e) => {
   if (typing) return;
   if (e.key === "/") { e.preventDefault(); $("searchInput").focus(); $("searchInput").select(); }
   else if (e.key === "?") { e.preventDefault(); actions["show-shortcuts"](); }
-  else if (["1", "2", "3"].includes(e.key) && !store.get().member) store.set({ tab: ["overview", "trades", "performance"][+e.key - 1] });
+  else if (TABS[+e.key - 1] && !store.get().member) store.set({ tab: TABS[+e.key - 1] });
 });
 
 // Re-render chart at the new width after resizes

@@ -4,12 +4,13 @@ import * as C from "../components.js";
 import { fmtMoney, fmtInt, fmtDate, fmtPts } from "../../lib/format.js";
 import { AREA_LABELS } from "../../data/areas.js";
 import { ENDPOINTS, UI } from "../../config.js";
+import { memberFeed } from "../../core/feeds.js";
 import { median } from "../../core/analytics.js";
 import { normName } from "../../data/roster.js";
 
 const PARTY_NAME = { D: "Democrat", R: "Republican", I: "Independent" };
 
-export function renderProfile({ name, rows, summary, leg, committees, hasCommittees, years, topTickers, perfFor, perfSummary }) {
+export function renderProfile({ name, rows, summary, leg, committees, hasCommittees, isFollowed, years, topTickers, perfFor, perfSummary }) {
   const p = rows[0]?.party ?? leg?.p ?? "N/A";
   const chamber = rows[0]?.chamber ?? leg?.c ?? "";
   const partyCls = ["D", "R", "I"].includes(p) ? p : "NA";
@@ -34,6 +35,10 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
           <span>${chamber}${leg?.s ? html` · ${leg.s}${leg.c === "House" && typeof leg.d === "number" ? `-${leg.d || "AL"}` : ""}` : ""}</span>
           ${link ? html`<span class="sep"></span><a href="${link}" target="_blank" rel="noopener noreferrer">Congress.gov ${icon("external", { size: 12 })}</a>` : ""}
         </div>
+      </div>
+      <div class="drawer__actions">
+        <button type="button" class="btn btn--sm" data-action="toggle-follow" data-member="${name}" aria-pressed="${isFollowed ? "true" : "false"}">${icon("star", { size: 13 })}${isFollowed ? "Following" : "Follow"}</button>
+        ${rows.length ? html`<button type="button" class="btn btn--sm" data-action="copy-feed" data-value="${memberFeed(name)}" title="Copy a feed link for ${name}">${icon("bell", { size: 13 })}Alerts</button>` : ""}
       </div>
       <button type="button" class="icon-btn drawer__close" data-action="close-drawer" aria-label="Close profile">${icon("x", { size: 18 })}</button>
     </div>
@@ -71,7 +76,7 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
             { key: "ticker", label: "Ticker", render: (r) => html`<span class="cell-row">${C.ticker(r.ticker)}${C.overlap(r)}</span>` },
             { key: "type", label: "Type", render: (r) => C.side(r.type) },
             { key: "amount", label: "Amount", num: true, render: (r) => fmtMoney(r.amount) },
-            { key: "delayDays", label: "Disclosed", num: true, render: (r) => C.filed(r) },
+            { key: "filed", label: "Disclosed", render: (r) => html`<span class="cell-row">${C.disclosed(r)}${C.filingLink(r)}</span>` },
             { key: "perf", label: "Since trade", num: true, render: (r) => C.perf(perfFor(r), r.type) }
           ]
         })}</div>

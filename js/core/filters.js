@@ -39,7 +39,7 @@ export function resolveRange(filters, anchorISO) {
  * One pass over the data: the rows that match, plus how many each toggle would match
  * given every other filter (for the counts on the toggle chips).
  */
-export function applyFilters(rows, filters, { anchor = "", watchlist = new Set() } = {}) {
+export function applyFilters(rows, filters, { anchor = "", watchlist = new Set(), following = new Set() } = {}) {
   const { from, to } = resolveRange(filters, anchor);
   const { party, ticker, watch, late, overlap } = filters;
   const chamber = { house: "House", senate: "Senate" }[filters.chamber];
@@ -55,7 +55,7 @@ export function applyFilters(rows, filters, { anchor = "", watchlist = new Set()
     if (to && r.date > to) continue;
     if (ticker && r.ticker !== ticker) continue;
     if (q && !has(r.ticker) && !has(r.member) && !has(r.company)) continue;
-    const isWatched = watchlist.has(r.ticker), isOverlap = r.overlap.length > 0;
+    const isWatched = watchlist.has(r.ticker) || following.has(r.member), isOverlap = r.overlap.length > 0;
     if (isWatched) counts.watch++;
     if (r.late) counts.late++;
     if (isOverlap) counts.overlap++;
@@ -76,7 +76,7 @@ export function activeFilterCount(f) {
 /* ---------- URL state ---------- */
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-const TABS = ["overview", "trades", "performance"];
+export const TABS = ["overview", "latest", "trades", "performance"];
 const SIDES = ["all", "buy", "sell"];
 
 /** Serialize the shareable parts of state to a hash string (no leading #). */

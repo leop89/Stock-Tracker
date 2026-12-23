@@ -14,11 +14,14 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
-import { compactRoster } from "../js/data/roster.js";
+import { compactRoster, createRosterIndex } from "../js/data/roster.js";
 import { parseYahooChart, thinHistory, yahooSymbol } from "../js/data/prices.js";
-import { packTrades, unpackTrades } from "../js/data/archive.js";
-import { UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
+import { packTrades, unpackTrades, stampAdded, PACK_FORMAT } from "../js/data/archive.js";
+import { SITE_URL, UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
+import { encodeFiling } from "../js/data/filings.js";
+import { enrich } from "../js/core/analytics.js";
+import { buildFeeds } from "../js/core/feeds.js";
 import { buildArchive } from "./build-archive.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -90,7 +93,12 @@ async function buildTrades() {
   if (!reachedCutoff) throw new Error("ran out of pages before the archive cutoff");
   const prev = await readJSON(join(DATA, "trades.json"));
   if (prev?.cutoff === ARCHIVE_CUTOFF && rows.length < prev.count * 0.8) throw new Error(`${rows.length} trades, down from ${prev.count}`);
-  await writeJSON(join(DATA, "trades.json"), { generatedAt: new Date().toISOString(), source: "capitoltrades.com", cutoff: ARCHIVE_CUTOFF, count: rows.length, ...packTrades(rows) });
+  const now = new Date().toISOString();
+  stampAdded(rows, unpackTrades(prev), now);
+  const linked = rows.filter((t) => t.filing).length;
+  log(`trades: ${linked} of ${rows.length} link to a filing, ${rows.filter((t) => t.added === now).length} new since the last run`);
+  if (linked < rows.length) log("  unrecognized filing links:", JSON.stringify([...new Set(raw.filter((r) => !encodeFiling(r.filingURL)).map((r) => r.filingURL))].slice(0, 5)));
+  await writeJSON(join(DATA, "trades.json"), { generatedAt: now, source: "capitoltrades.com", cutoff: ARCHIVE_CUTOFF, count: rows.length, ...packTrades(rows) });
   return rows;
 }
 
@@ -99,7 +107,7 @@ async function ensureArchive() {
   const path = join(DATA, "archive.json");
   const have = await readJSON(path);
   const info = (a) => ({ count: a.rows.length, earlyHouse: a.earlyHouse, capitolMembers: a.capitolMembers });
-  if (have?.cutoff === ARCHIVE_CUTOFF && have.capitolMembers !== undefined && !args.has("--rebuild-archive")) return info(have);
+  if (have?.cutoff === ARCHIVE_CUTOFF && have.capitolMembers !== undefined && have.format === PACK_FORMAT && !args.has("--rebuild-archive")) return info(have);
   const next = await buildArchive({ log, getJSON, roster: await readJSON(join(DATA, "roster.json")) });
   if (have?.cutoff === ARCHIVE_CUTOFF && next.rows.length < have.rows.length * 0.9) throw new Error(`rebuilt archive shrank to ${next.rows.length}`);
   await writeJSON(path, next);
@@ -180,6 +188,23 @@ async function buildPrices(trades) {
   return { tickers: datesOf.size, priced: Object.keys(tickers).length, fetched: ok, unavailable: Object.keys(missing).length };
 }
 
+/* ---------- Alert feeds ---------- */
+async function writeFeeds() {
+  const roster = await readJSON(join(DATA, "roster.json"));
+  const rows = enrich([...unpackTrades(await readJSON(join(DATA, "trades.json"))), ...unpackTrades(await readJSON(join(DATA, "archive.json")))], { index: roster ? createRosterIndex(roster) : null });
+  const feeds = buildFeeds(rows, SITE_URL);
+  let changed = 0;
+  for (const [path, text] of feeds) {
+    const file = join(ROOT, path);
+    if ((await readFile(file, "utf8").catch(() => "")) === text) continue;
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text);
+    changed++;
+  }
+  // Feeds that dropped out of the list are left in place so nobody's subscription breaks.
+  return { count: feeds.size, changed };
+}
+
 /* ---------- Main ---------- */
 const meta = (await readJSON(join(DATA, "meta.json"))) ?? {};
 const status = {};
@@ -220,6 +245,14 @@ if (!args.has("--skip-prices")) {
     status.prices = { ok: false, error: err.message };
     log(`prices FAILED: ${err.message}`);
   }
+}
+
+try {
+  status.feeds = { ok: true, ...(await writeFeeds()) };
+  log(`feeds: ${status.feeds.changed} of ${status.feeds.count} updated`);
+} catch (err) {
+  status.feeds = { ok: false, error: err.message };
+  log(`feeds FAILED: ${err.message}`);
 }
 
 await writeJSON(join(DATA, "meta.json"), { ...meta, lastRun: new Date().toISOString(), status });

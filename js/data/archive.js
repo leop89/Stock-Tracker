@@ -1,20 +1,27 @@
 // Column-packed trade files (data/archive.json and data/trades.json), plus the merge
 // rules used to build them. Pure; shared by the browser and the data job.
 import { makeTrade } from "./normalize.js";
+import { encodeFiling } from "./filings.js";
 import { isoToMs, sideOf, DAY_MS } from "../lib/format.js";
+
+/** 2 added filing links and first-seen times. */
+export const PACK_FORMAT = 2;
 
 /** Pack Trade[] into dictionaries + small arrays: about 5x smaller than plain objects. */
 export function packTrades(trades) {
   const dict = () => { const list = []; const at = new Map(); return { list, id: (k, v) => { if (!at.has(k)) { at.set(k, list.length); list.push(v); } return at.get(k); } }; };
-  const members = dict(), types = dict(), tickers = dict();
+  const members = dict(), types = dict(), tickers = dict(), filings = dict(), seen = dict();
+  const some = (d, v) => (v ? d.id(v, v) : -1);
   const rows = trades.map((t) => [
     t.date, t.filed,
     members.id(`${t.member}|${t.chamber}|${t.partyDirect}`, [t.member, t.chamber, t.partyDirect]),
     tickers.id(t.ticker, [t.ticker, t.company, t.sector]),
     types.id(t.type, t.type),
-    Math.round(t.amount)
+    Math.round(t.amount),
+    some(filings, t.filing),
+    ...(t.added ? [some(seen, t.added)] : [])
   ]);
-  return { members: members.list, tickers: tickers.list, types: types.list, rows };
+  return { format: PACK_FORMAT, members: members.list, tickers: tickers.list, types: types.list, filings: filings.list, seen: seen.list, rows };
 }
 
 /**
@@ -23,17 +30,18 @@ export function packTrades(trades) {
  */
 export function unpackTrades(json) {
   if (!Array.isArray(json?.rows)) return [];
-  const { members, tickers, types } = json;
+  const { members, tickers, types, filings = [], seen = [] } = json;
   const sides = types.map(sideOf);
   const days = new Map(); // the same few thousand dates repeat constantly
   const dayOf = (iso) => { let d = days.get(iso); if (d === undefined) days.set(iso, (d = isoToMs(iso) / DAY_MS)); return d; };
-  return json.rows.map(([date, filed, m, k, y, amount]) => {
+  return json.rows.map(([date, filed, m, k, y, amount, f, a]) => {
     const delay = date && filed ? dayOf(filed) - dayOf(date) : -1;
     return {
       date, filed, delayDays: delay >= 0 && delay <= 3650 ? delay : null,
       member: members[m][0], chamber: members[m][1], partyDirect: members[m][2],
       ticker: tickers[k][0], company: tickers[k][1], sector: tickers[k][2] || "",
-      type: types[y], side: sides[y], amount
+      type: types[y], side: sides[y], amount,
+      filing: filings[f] ?? "", added: seen[a] ?? ""
     };
   });
 }
@@ -51,6 +59,7 @@ export function normalizeOfficial(x) {
     // PDF text runs on past the asset name: "Alphabet Inc. (GOOGL) [ST] Filing status…"
     company: String(x.assetDescription || "").replace(/\0/g, "").split(/\s*\[[A-Z]{2}\]|\s+\((?:[A-Z.]{1,6}|NYSE|NASDAQ|OTC)[^)]*\)/)[0].slice(0, 80),
     type: x.side,
+    filing: encodeFiling(x.provenance?.sourceUrl),
     amount: min && max ? (min + max) / 2 : min || 0,
     partyDirect: party.startsWith("Dem") ? "D" : party.startsWith("Rep") ? "R" : party ? "I" : "N/A"
   });
@@ -115,4 +124,17 @@ export function dropRefiled(trades, memberKey) {
     const best = [...byDate.values()].reduce((x, y) => (y.length > x.length ? y : x));
     return best.map((t) => makeTrade({ ...t, filed: first, delayDays: null }));
   });
+}
+
+/**
+ * Stamp each trade with when this site first saw it: carried over from the previous run,
+ * or `now` for trades that weren't there. Without a previous run nothing is "new".
+ */
+export function stampAdded(rows, previous, now) {
+  if (!previous?.length) return rows;
+  const key = (t) => [t.member, t.ticker, t.date, t.type, Math.round(t.amount), t.filed].join("|");
+  const known = new Map();
+  for (const t of previous) { const k = key(t); if (!known.has(k)) known.set(k, []); known.get(k).push(t.added); }
+  for (const t of rows) { const list = known.get(key(t)); t.added = list?.length ? list.pop() : now; }
+  return rows;
 }

@@ -320,3 +320,52 @@ describe("index.html", () => {
     for (const href of seen) assert.ok(page.includes(`modulepreload" href="${href.slice(root.href.length)}"`), `preload ${href}`);
   });
 });
+
+import { encodeFiling, filingUrl } from "../js/data/filings.js";
+import { stampAdded } from "../js/data/archive.js";
+import { groupDisclosures, buildFeeds, memberFeed, tickerFeed, feedTickers, opml } from "../js/core/feeds.js";
+
+describe("filing links", () => {
+  test("round-trip official URLs and refuse everything else", () => {
+    const uuid = "6f1f9b5e-0a1b-4c2d-8e3f-123456789abc";
+    for (const url of ["https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20038026.pdf", `https://efdsearch.senate.gov/search/view/ptr/${uuid}/`, `https://efdsearch.senate.gov/search/view/paper/${uuid}/`, "https://www.senate.gov/x"]) {
+      assert.equal(filingUrl(encodeFiling(url)), url);
+    }
+    for (const bad of ["javascript:alert(1)", "https://evil.com/house.gov/", "https://house.gov.evil.com/a", 'https://a.house.gov/"onclick=', null]) assert.equal(encodeFiling(bad), "");
+    assert.equal(filingUrl("javascript:alert(1)"), "");
+  });
+});
+
+describe("first-seen stamps", () => {
+  const t = (ticker, filed = "2026-12-01") => makeTrade({ member: "Jane Doe", chamber: "House", ticker, date: "2026-11-20", filed, type: "buy", amount: 8000 });
+  test("only trades missing from the previous run are new, including repeats", () => {
+    assert.deepEqual(stampAdded([t("A")], [], "NOW").map((x) => x.added), [""]);
+    const out = stampAdded([t("A"), t("A"), t("B")], [t("A")], "NOW");
+    assert.deepEqual(out.map((x) => x.added), ["", "NOW", "NOW"]);
+    const packed = unpackTrades(JSON.parse(JSON.stringify(packTrades(out))));
+    assert.deepEqual(packed.map((x) => x.added), ["", "NOW", "NOW"]);
+  });
+});
+
+describe("disclosures and feeds", () => {
+  const mk = (member, ticker, filed, extra = {}) => makeTrade({ member, chamber: "House", ticker, company: "A & B <Co>", date: "2026-10-20", filed, type: "buy", amount: 8000, filing: "2026/1", ...extra });
+  const rows = enrich([mk("Jane Doe", "NVDA", "2026-12-01"), mk("Jane Doe", "BRK.B", "2026-12-01", { type: "sell", amount: 30000 }), mk("Al Roe", "NVDA", "2026-11-01", { added: "2026-12-05T00:00:00.000Z" }), mk("Al Roe", "OLD", "2020-01-05", { date: "2020-01-01" })]);
+  test("groups by filing; a filing we only just found counts as new even if dated earlier", () => {
+    const g = groupDisclosures(rows);
+    assert.deepEqual(g.map((x) => [x.member, x.rows.length]), [["Al Roe", 1], ["Jane Doe", 2], ["Al Roe", 1]]);
+    assert.equal(g[1].rows[0].ticker, "BRK.B"); // largest first
+  });
+  test("feeds are escaped, stable, and exist for every address the site offers", () => {
+    const feeds = buildFeeds(rows, "https://x.test/");
+    assert.ok(feeds.has("feeds/all.xml") && feeds.has(memberFeed("Jane Doe")) && feeds.has(tickerFeed("BRK.B")));
+    assert.deepEqual([...feedTickers(rows)].sort(), ["BRK.B", "NVDA"]); // OLD is too old
+    for (const t of feedTickers(rows)) assert.ok(feeds.has(tickerFeed(t)));
+    const text = feeds.get(memberFeed("Jane Doe"));
+    assert.ok(text.includes("Jane Doe disclosed 2 trades") && !text.includes("<Co>") && text.includes("ptr-pdfs/2026/1.pdf"));
+    assert.deepEqual(buildFeeds(rows, "https://x.test/"), feeds);
+    assert.ok(opml([{ title: 'A "B"', url: "https://x.test/a?b&c" }]).includes("b&amp;c"));
+  });
+  test("following a member counts toward the watchlist filter", () => {
+    assert.equal(applyFilters(rows, { ...DEFAULT_FILTERS, watch: true }, { following: new Set(["Jane Doe"]) }).rows.length, 2);
+  });
+});

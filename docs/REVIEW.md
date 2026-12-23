@@ -1,0 +1,109 @@
+# Design & engineering review
+
+This review graded the single-file v19 build (one `index.html`, a ~1,300-line `script.js` and `style.css`) before the v2 rewrite. It was written to be useful, not polite. The v2 grades at the bottom are a self-assessment against the same rubric.
+
+Scale: **5** = works, but a professional would rewrite it. **7** = solid; a reviewer leaves comments but approves. **9** = the kind of thing you'd show in a portfolio.
+
+---
+
+## v19: overall **5 / 10**
+
+| Area | Grade | One-line verdict |
+|---|---|---|
+| Visual design | **5** | A coherent dark palette, but emoji icons, unstyled native controls and flat hierarchy make it read as a hobby project |
+| Interaction / UX | **6** | Many features, but they were bolted on rather than designed; key data (all trades) was unreachable |
+| Code quality | **5** | Readable functions, but one global script with ~30 mutable globals and opt-in escaping |
+| Architecture | **4** | No module boundaries, no tests, and every byte of data goes through third-party CORS proxies at runtime |
+| Accessibility | **3** | Clickable `<span>`s, no `aria-sort`, no focus management in the modal, color-only status |
+
+### Visual design: 5
+
+**What worked**
+- The dark palette was consistent, and so were the corner radii.
+- Buy/sell and party colors were used consistently.
+
+**What didn't**
+- **Emoji as iconography.** 🏛️📈🔥⏰⚖️ render differently on Windows, macOS and Android, can't be colored to match the theme, and are the single biggest "amateur" tell. Professional dashboards use one consistent icon set.
+- **Unstyled native controls.** The date pickers and `<select>` used browser defaults, which look different on every OS and clash with the custom buttons beside them.
+- **No information hierarchy.** The filter bar mixed a select, two dates, a button and three checkboxes in one wrapping row, with no grouping or visual weight. Nothing said "start here".
+- **Numbers weren't typeset as numbers.** Money and percentages were left-aligned in proportional figures, so columns didn't line up and couldn't be scanned.
+- **Status as a red text line.** Errors and the "showing demo data" warning were the same red sentence squeezed into the toolbar.
+- **Redundant panels.** The "Top 5" bar chart repeated the first five rows of the table below it.
+- No light theme, and no respect for the OS preference.
+
+### Interaction / UX: 6
+
+**What worked**
+- Member profiles, URL state, CSV export, the watchlist and the hover card were genuinely useful features.
+
+**What didn't**
+- **The "Outlier Trades" tab showed exactly 10 rows**, with no way to see every trade. For a disclosure tracker, that's the core dataset.
+- The outlier z-score ran on raw dollar amounts. Disclosure amounts are bucketed and heavy-tailed, so it only ever flagged $1M+ trades and called everything else −0.3σ.
+- **"Last 90 days" was measured against today.** On archived data (2023–24), the consensus panel was always empty and date presets returned nothing.
+- No loading states: tables said "Loading…" and then jumped.
+- The tooltip opened on hover and clicking a ticker left the page. There was no way to filter to a ticker.
+- The modal locked the page instead of letting you keep the context visible.
+
+### Code quality: 5
+
+**What worked**
+- Small, well-named functions with defensive fetching (timeouts, a fallback chain, caching).
+- Buy/sell detection was centralized (after v19).
+
+**What didn't**
+- **Global mutable state everywhere** (`allFilings`, `currentTrades`, `tooltipPinned`, `perfRunId` …). Any function could change anything, and render order mattered implicitly.
+- **HTML by string concatenation with opt-in escaping.** v19 added `esc()`, but safety depended on remembering to call it at every interpolation. One miss is an XSS hole fed by third-party data. The fix is escape-by-default templating.
+- **Logic and DOM interleaved.** Analytics functions like `computeTrades` lived beside `innerHTML` writers and read globals, so none of them could be unit-tested.
+- Magic numbers (45, 500, 350 ms, 10 rows) were scattered inline rather than kept in config.
+- `console.warn` was the only error channel. The user saw "n/a" with no explanation.
+
+### Architecture: 4
+
+- **The biggest structural problem:** the app fetched everything (trades, roster, prices) from the browser through free public CORS proxies (allorigins, corsproxy.io, codetabs). They rate-limit, go down, can see every request, and are the reason the app so often fell back to demo data. That's a deployment architecture problem, not a code problem.
+- No module system and no build. A single script means no boundaries, no tree of dependencies and no way to reason about what touches what.
+- Zero tests and no CI.
+- Every filter change recomputed every derived dataset, including ones not on screen.
+
+### Accessibility: 3
+
+- Tickers, member names and stars were `<span>`s with click handlers, so they couldn't be reached by keyboard and screen readers didn't announce them.
+- Sortable headers had no `aria-sort` and weren't buttons.
+- The modal didn't trap or restore focus.
+- Late, overlap and buy/sell states relied on color and emoji alone.
+
+---
+
+## What v2 changes, and why
+
+| Problem | v2 answer |
+|---|---|
+| CORS proxies at runtime | A **scheduled GitHub Action** fetches trades, roster and price history server-side each day and commits them to `data/`. The site loads same-origin JSON first, and live/proxy fetching becomes a fallback rather than the main path. |
+| Global script, global state | **Native ES modules** (no build step) split into `lib/`, `data/`, `core/` and `ui/`, with one small **store** holding all state. |
+| Opt-in escaping | An **`html` tagged template** escapes every interpolation by default. Raw HTML has to be requested explicitly with `raw()`. |
+| Untestable logic | All analytics live in pure modules (`core/analytics.js`, `core/filters.js`, `data/normalize.js`, `data/roster.js`), covered by **`node --test`** and run in **CI**. |
+| Emoji UI | A hand-drawn **SVG icon set** in a single stroke style that follows the theme color. |
+| Native controls, flat hierarchy | A designed filter bar: segmented chamber control, date-range menu with presets, toggle chips with live counts, active-filter chips and Reset. |
+| Ten trades only | A full **Trades explorer**: every filing, paginated, sortable, with buy/sell and outlier filters. |
+| Raw-dollar z-score | Z-score on **log trade size**, which behaves sensibly with bucketed amounts. |
+| "Last 90 days" vs today | Ranges and the consensus window are anchored to the **latest filing in the data**. |
+| Modal | A **profile drawer** with focus trap, Esc, focus restore and a deep-linkable URL. |
+| Dark only | **Light and dark themes** from one token set, following the OS by default. Chart colors were validated for colorblind separation in both. |
+| Accessibility | Real buttons and links, `aria-sort`, labelled controls, visible focus rings, `prefers-reduced-motion`, and icon plus text for every status. |
+
+## v2 self-assessment
+
+Graded on the same rubric after QA; see the README for what's still open.
+
+| Area | v19 | v2 |
+|---|---|---|
+| Visual design | 5 | 8.5 |
+| Interaction / UX | 6 | 8.5 |
+| Code quality | 5 | 8.5 |
+| Architecture | 4 | 8 |
+| Accessibility | 3 | 8 |
+| **Overall** | **5** | **8.5** |
+
+**What keeps v2 from a 9–10:**
+- **The data sources are unofficial.** Capitol Trades' API is undocumented, and Yahoo's chart endpoint isn't a supported API. The scheduled snapshot makes the app resilient, but a production product would license a data feed or parse the official House/Senate filings directly.
+- **No end-to-end tests in CI.** The unit tests cover the analytics, but UI regressions are only caught by the manual QA script.
+- **Rendering re-creates HTML strings per region.** That's fine at this data size, but a larger app would want keyed DOM diffing, or a small framework once the UI grows further.

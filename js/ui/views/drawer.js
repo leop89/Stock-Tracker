@@ -1,0 +1,92 @@
+import { html } from "../../lib/html.js";
+import { icon } from "../icons.js";
+import * as C from "../components.js";
+import { fmtMoney, fmtInt, fmtDate, fmtPts } from "../../lib/format.js";
+import { AREA_LABELS } from "../../data/areas.js";
+import { ENDPOINTS, UI } from "../../config.js";
+import { normName } from "../../data/roster.js";
+
+const PARTY_NAME = { D: "Democrat", R: "Republican", I: "Independent" };
+
+export function renderProfile({ name, rows, summary, leg, committees, rosterStatus, years, topTickers, perfFor, perfSummary }) {
+  const p = rows[0]?.party ?? leg?.p ?? "N/A";
+  const chamber = rows[0]?.chamber ?? leg?.c ?? "";
+  const partyCls = ["D", "R", "I"].includes(p) ? p : "NA";
+  const link = leg && !String(leg.b).startsWith("DEMO") ? ENDPOINTS.congressMember(normName(leg.o).replace(/\s+/g, "-"), leg.b) : null;
+  const shown = rows.slice(0, UI.profileTradeRows);
+  const maxTick = Math.max(1, ...topTickers.map((t) => t.volume));
+  const maxYear = Math.max(1, ...years.map((y) => y.buy + y.sell));
+
+  const committeeBody = rosterStatus === "loading" ? html`<span class="is-muted">Loading committee data…</span>`
+    : !leg ? html`<span class="is-muted">Not matched to a current member of Congress (they may have left office), so committee data isn't available.</span>`
+    : !committees.length ? html`<span class="is-muted">No full-committee assignments listed.</span>`
+    : html`<div class="committee-list">${committees.map((c) => html`<span class="committee">${c.name}${c.areas.length ? html`<small>${c.areas.map((a) => AREA_LABELS[a]).join(" · ")}</small>` : ""}</span>`)}</div>`;
+
+  return html`
+    <div class="drawer__head">
+      <div class="drawer__avatar avatar--${partyCls}" aria-hidden="true">${C.initials(name)}</div>
+      <div style="min-width:0">
+        <h2 class="drawer__title" id="drawer-title">${name}</h2>
+        <div class="drawer__meta">
+          ${C.party(p)}<span>${PARTY_NAME[p] ?? "Party unknown"}</span><span class="sep"></span>
+          <span>${chamber}${leg?.s ? html` · ${leg.s}${leg.c === "House" && typeof leg.d === "number" ? `-${leg.d || "AL"}` : ""}` : ""}</span>
+          ${link ? html`<span class="sep"></span><a href="${link}" target="_blank" rel="noopener noreferrer">Congress.gov ${icon("external", { size: 12 })}</a>` : ""}
+        </div>
+      </div>
+      <button type="button" class="icon-btn drawer__close" data-action="close-drawer" aria-label="Close profile">${icon("x", { size: 18 })}</button>
+    </div>
+    <div class="drawer__body">
+      ${!rows.length ? C.empty({ iconName: "users", title: "No filings for this member in the loaded data" }) : html`
+      <div class="kpis">
+        ${C.kpi({ label: "Filings", value: fmtInt(summary.count), sub: `${fmtDate(summary.first)} – ${fmtDate(summary.last)}` })}
+        ${C.kpi({ label: "Est. volume", value: fmtMoney(summary.volume), sub: `${fmtInt(summary.buys)} buys · ${fmtInt(summary.sells)} sells`,
+          meter: summary.volume ? [{ share: summary.buyVol / summary.volume, color: "var(--buy)" }, { share: summary.sellVol / summary.volume, color: "var(--sell)" }] : null })}
+        ${C.kpi({ label: "Buys vs S&P 500", value: perfSummary.value, tone: perfSummary.tone, sub: perfSummary.sub })}
+        ${C.kpi({ label: "Filed late", value: summary.known ? `${fmtInt(summary.late)} / ${fmtInt(summary.known)}` : "—", sub: summary.avgDelay === null ? "No filing dates" : `Average ${Math.round(summary.avgDelay)} days to file` })}
+        ${C.kpi({ label: "Committee overlap", value: rosterStatus === "ready" ? fmtInt(summary.overlap) : "…", sub: "trades in overseen areas" })}
+        ${C.kpi({ label: "Tickers", value: fmtInt(new Set(rows.map((r) => r.ticker)).size), sub: `Most traded: ${topTickers[0]?.ticker ?? "—"}` })}
+      </div>
+
+      <section class="drawer__section"><h3>${icon("landmark", { size: 13 })}Committees</h3>${committeeBody}</section>
+
+      <div class="drawer-grid">
+        <section class="card"><div class="card__body"><div class="drawer__section"><h3>Top tickers by volume</h3>
+          <div class="minibars">${topTickers.map((t) => html`<div class="minibar">${C.ticker(t.ticker)}<span class="minibar__track"><span class="a" style="width:${((t.volume / maxTick) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(t.volume)} · ${t.n}</span></div>`)}</div>
+        </div></div></section>
+        <section class="card"><div class="card__body"><div class="drawer__section"><h3>Volume by year</h3>
+          <div class="minibars">${years.slice(0, 7).map((y) => html`<div class="minibar"><span class="tabular">${y.year}</span><span class="minibar__track"><span style="background:var(--buy);width:${((y.buy / maxYear) * 100).toFixed(1)}%"></span><span style="background:var(--sell);width:${((y.sell / maxYear) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(y.buy + y.sell)}</span></div>`)}</div>
+          <div class="legend" style="margin-top:12px"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>
+        </div></div></section>
+      </div>
+
+      <section class="drawer__section">
+        <h3>${icon("list", { size: 13 })}Recent filings${rows.length > shown.length ? ` · latest ${shown.length} of ${fmtInt(rows.length)}` : ""}</h3>
+        <div class="card">${C.table({
+          caption: `Recent filings by ${name}`,
+          rows: shown,
+          columns: [
+            { key: "date", label: "Traded", render: (r) => fmtDate(r.date) },
+            { key: "ticker", label: "Ticker", render: (r) => html`<span class="cell-row">${C.ticker(r.ticker)}${C.overlap(r)}</span>` },
+            { key: "type", label: "Type", render: (r) => C.side(r.type) },
+            { key: "amount", label: "Amount", num: true, render: (r) => fmtMoney(r.amount) },
+            { key: "delayDays", label: "Filed", num: true, render: (r) => C.filed(r) },
+            { key: "perf", label: "Since trade", num: true, render: (r) => C.perf(perfFor(r), r.type) }
+          ]
+        })}</div>
+      </section>`}
+    </div>`;
+}
+
+export function profilePerfSummary(entries) {
+  const done = entries.filter((e) => e.perf);
+  const pending = entries.filter((e) => e.perf === undefined).length;
+  if (!entries.length) return { value: "—", sub: "No purchases", tone: "" };
+  if (!done.length) return { value: pending ? "…" : "n/a", sub: pending ? "Pricing recent buys…" : "Prices unavailable", tone: "" };
+  const edge = done.reduce((s, e) => s + e.perf.edge, 0) / done.length;
+  const wins = done.filter((e) => e.perf.edge > 0).length;
+  return {
+    value: fmtPts(edge),
+    tone: edge >= 0 ? "is-pos" : "is-neg",
+    sub: `${Math.round((wins / done.length) * 100)}% of ${done.length} recent buys beat it${pending ? " · pricing…" : ""}`
+  };
+}

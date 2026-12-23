@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["data/**"]
+  pull_request: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Unit tests
+        run: npm test
+      - name: Check modules load in Node
+        run: node --input-type=module -e "await import('./js/core/analytics.js'); await import('./js/core/filters.js'); await import('./js/data/sources.js'); console.log('ok')"

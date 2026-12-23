@@ -1,0 +1,250 @@
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+
+import { html, raw, escapeHTML } from "../js/lib/html.js";
+import { toISODate, parseAmount, fmtMoney, fmtPct, daysBetween, isBuy, isSell } from "../js/lib/format.js";
+import { makeTrade, normalizeHouse, normalizeCapitolTrades, cleanName } from "../js/data/normalize.js";
+import { createRosterIndex, compactRoster } from "../js/data/roster.js";
+import { tradeAreas } from "../js/data/areas.js";
+import { getDemoTrades, getDemoRoster } from "../js/data/demo.js";
+import { parseYahooChart } from "../js/data/prices.js";
+import {
+  enrich, summarize, topTickers, monthly, byParty, consensusBuys, closeOnOrAfter,
+  tradePerformance, buildLeaderboard, sortRows, latestDate
+} from "../js/core/analytics.js";
+import { applyFilters, resolveRange, encodeState, decodeState, DEFAULT_FILTERS, activeFilterCount } from "../js/core/filters.js";
+
+describe("html templating", () => {
+  test("escapes interpolations by default", () => {
+    const evil = `<img src=x onerror="alert(1)">`;
+    assert.equal(String(html`<td>${evil}</td>`), "<td>&lt;img src=x onerror=&quot;alert(1)&quot;&gt;</td>");
+  });
+  test("trusts nested templates and raw(), joins arrays, drops null/false", () => {
+    const items = ["a", "<b>"].map((x) => html`<li>${x}</li>`);
+    assert.equal(String(html`<ul>${items}${null}${false}${raw("<hr>")}</ul>`), "<ul><li>a</li><li>&lt;b&gt;</li><hr></ul>");
+  });
+  test("escapeHTML handles quotes for attributes", () => {
+    assert.equal(escapeHTML(`"x' y`), "&quot;x&#39; y");
+  });
+});
+
+describe("format", () => {
+  test("toISODate accepts several formats", () => {
+    assert.equal(toISODate("2024-03-05"), "2024-03-05");
+    assert.equal(toISODate("2024-03-05T22:10:00Z"), "2024-03-05");
+    assert.equal(toISODate("3/5/2024"), "2024-03-05");
+    assert.equal(toISODate("not a date"), "");
+    assert.equal(toISODate(""), "");
+  });
+  test("parseAmount takes range midpoints", () => {
+    assert.equal(parseAmount("$1,001 - $15,000"), 8000.5);
+    assert.equal(parseAmount("$50,000"), 50000);
+    assert.equal(parseAmount(""), 0);
+    assert.equal(parseAmount(1234), 1234);
+  });
+  test("money and percent formatting", () => {
+    assert.equal(fmtMoney(3_000_000), "$3.0M");
+    assert.equal(fmtMoney(8000.5), "$8K");
+    assert.equal(fmtMoney(0), "$0");
+    assert.equal(fmtPct(0.123), "+12.3%");
+    assert.equal(fmtPct(-0.05), "−5.0%");
+    assert.equal(fmtPct(NaN), "—");
+  });
+  test("buy/sell detection", () => {
+    assert.ok(isBuy("purchase")); assert.ok(isSell("sale (partial)")); assert.ok(!isBuy("exchange"));
+  });
+  test("daysBetween", () => { assert.equal(daysBetween("2024-01-01", "2024-02-15"), 45); });
+});
+
+describe("normalize", () => {
+  test("makeTrade computes the filing delay and rejects nonsense", () => {
+    const t = makeTrade({ date: "2024-01-01", filed: "01/20/2024", member: "Hon. Jane Doe", chamber: "House", ticker: "aapl", type: "Purchase", amount: 100 });
+    assert.equal(t.delayDays, 19);
+    assert.equal(t.member, "Jane Doe");
+    assert.equal(t.ticker, "AAPL");
+    assert.equal(t.type, "purchase");
+    assert.equal(makeTrade({ date: "2024-02-01", filed: "2024-01-01" }).delayDays, null);
+  });
+  test("House rows drop entries without ticker or date", () => {
+    const rows = normalizeHouse([
+      { transaction_date: "2023-05-01", disclosure_date: "05/20/2023", representative: "Hon. A B", ticker: "MSFT", type: "purchase", amount: "$1,001 - $15,000" },
+      { transaction_date: "2023-05-01", representative: "Hon. A B", ticker: "--", type: "purchase", amount: "$1,001 - $15,000" }
+    ]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].delayDays, 19);
+  });
+  test("Capitol Trades rows map party, chamber and ticker exchange suffix", () => {
+    const [t] = normalizeCapitolTrades([{
+      txDate: "2025-01-02", filingDate: "2025-01-30", reportingGap: 28, txType: "buy", value: 32500,
+      politician: { firstName: "Pat", lastName: "Lee", party: "democrat", chamber: "senate" },
+      asset: { assetTicker: "NVDA:US" }, issuer: { issuerName: "NVIDIA", sector: "information-technology" }
+    }]);
+    assert.deepEqual([t.partyDirect, t.chamber, t.ticker, t.delayDays, t.amount], ["D", "Senate", "NVDA", 28, 32500]);
+  });
+  test("cleanName strips honorifics", () => { assert.equal(cleanName("Hon. Dr. Mark Green"), "Mark Green"); });
+});
+
+describe("roster matching", () => {
+  const roster = compactRoster(
+    [
+      { id: { bioguide: "M1" }, name: { first: "Rich", last: "McCormick", official_full: "Richard McCormick" }, terms: [{ type: "rep", party: "Republican", state: "GA" }] },
+      { id: { bioguide: "M2" }, name: { first: "Dave", last: "McCormick", official_full: "David McCormick" }, terms: [{ type: "sen", party: "Republican", state: "PA" }] },
+      { id: { bioguide: "W1" }, name: { first: "Debbie", last: "Wasserman Schultz" }, terms: [{ type: "rep", party: "Democrat", state: "FL" }] },
+      { id: { bioguide: "T1" }, name: { first: "Tommy", last: "Tuberville" }, terms: [{ type: "sen", party: "Republican", state: "AL" }] },
+      { id: { bioguide: "K1" }, name: { first: "Mark", last: "Kelly" }, terms: [{ type: "sen", party: "Democrat", state: "AZ" }] },
+      { id: { bioguide: "K2" }, name: { first: "Mike", last: "Kelly" }, terms: [{ type: "rep", party: "Republican", state: "PA" }] },
+      { id: { bioguide: "K3" }, name: { first: "Robin", last: "Kelly" }, terms: [{ type: "rep", party: "Democrat", state: "IL" }] }
+    ],
+    [{ thomas_id: "SSAS", name: "Senate Committee on Armed Services" }],
+    { SSAS: [{ bioguide: "T1" }], SSAS01: [{ bioguide: "M2" }] }
+  );
+  const idx = createRosterIndex(roster);
+
+  test("uses chamber to separate namesakes", () => {
+    assert.equal(idx.find("Dave McCormick", "Senate").b, "M2");
+    assert.equal(idx.find("Richard McCormick", "House").b, "M1");
+  });
+  test("multi-word surnames and middle initials", () => {
+    assert.equal(idx.find("Hon. Debbie Wasserman Schultz", "House").b, "W1");
+    assert.equal(idx.find("Thomas H Tuberville", "Senate").b, "T1"); // unique in chamber despite Thomas≠Tommy
+  });
+  test("first name breaks ties within a chamber; ambiguity returns null", () => {
+    assert.equal(idx.find("Mike Kelly", "House").b, "K2");
+    assert.equal(idx.find("Kelly", "House"), null);
+  });
+  test("committees skip subcommittees and shorten names", () => {
+    assert.deepEqual(idx.committees(idx.find("Tommy Tuberville", "Senate")).map((c) => c.name), ["Senate Armed Services"]);
+    assert.deepEqual(idx.committees(idx.find("Dave McCormick", "Senate")), []);
+  });
+});
+
+describe("analytics", () => {
+  const rows = enrich(getDemoTrades(Date.parse("2026-12-01T00:00:00Z")), { index: createRosterIndex(getDemoRoster()) });
+  const anchor = latestDate(rows);
+
+  test("demo data is deterministic and anchored", () => {
+    const again = getDemoTrades(Date.parse("2026-12-01T00:00:00Z"));
+    assert.deepEqual(again.slice(0, 5), rows.slice(0, 5).map(({ id, party, late, overlap, z, ...t }) => t));
+    assert.ok(anchor <= "2026-12-01" && anchor >= "2026-11-01");
+  });
+  test("enrich flags late filings, party and committee overlap", () => {
+    assert.ok(rows.every((r) => ["D", "R", "I"].includes(r.party)));
+    assert.ok(rows.some((r) => r.late) && rows.every((r) => r.late === (r.delayDays > 45)));
+    const holt = rows.find((r) => r.member === "Avery Holt" && r.ticker === "LMT");
+    assert.ok(holt.overlap.some((o) => o.name === "Senate Armed Services"));
+  });
+  test("z-score is on log size: bigger trades score higher", () => {
+    const small = rows.find((r) => r.amount < 10_000);
+    const big = rows.find((r) => r.amount > 1_000_000);
+    assert.ok(big.z > 2 && small.z < 0);
+  });
+  test("summarize counts add up", () => {
+    const s = summarize(rows);
+    assert.equal(s.count, rows.length);
+    assert.ok(s.buys + s.sells <= s.count);
+    assert.equal(s.late, rows.filter((r) => r.late).length);
+  });
+  test("topTickers is sorted by volume and ranked", () => {
+    const top = topTickers(rows, 10);
+    assert.equal(top.length, 10);
+    for (let i = 1; i < top.length; i++) assert.ok(top[i - 1].volume >= top[i].volume);
+    assert.equal(top[0].rank, 1);
+  });
+  test("monthly buckets cover the window and sum to in-window volume", () => {
+    const m = monthly(rows, anchor, 12);
+    assert.equal(m.length, 12);
+    assert.equal(m[11].ym, anchor.slice(0, 7));
+    const inWindow = rows.filter((r) => r.date.slice(0, 7) >= m[0].ym && isBuy(r.type)).reduce((s, r) => s + r.amount, 0);
+    assert.ok(Math.abs(m.reduce((s, x) => s + x.buy, 0) - inWindow) < 1e-6);
+  });
+  test("byParty and consensusBuys", () => {
+    assert.ok(byParty(rows).length >= 2);
+    const cons = consensusBuys(rows, anchor, 90, 2);
+    assert.ok(cons.every((c) => c.memberCount >= 2));
+  });
+  test("sortRows puts nulls last in both directions", () => {
+    const data = [{ v: 2 }, { v: null }, { v: 5 }];
+    assert.deepEqual(sortRows(data, { key: "v", dir: 1 }).map((r) => r.v), [2, 5, null]);
+    assert.deepEqual(sortRows(data, { key: "v", dir: -1 }).map((r) => r.v), [5, 2, null]);
+  });
+});
+
+describe("performance", () => {
+  const day = (iso) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86400000);
+  const hist = { t: [day("2024-01-02"), day("2024-01-03"), day("2024-06-03")], c: [100, 102, 150] };
+  const bench = { t: hist.t, c: [400, 404, 440] };
+
+  test("closeOnOrAfter picks the next session and rejects gaps", () => {
+    assert.equal(closeOnOrAfter(hist, "2024-01-01"), 100); // holiday → next session
+    assert.equal(closeOnOrAfter(hist, "2024-01-03"), 102);
+    assert.equal(closeOnOrAfter(hist, "2023-11-01"), null); // series starts > 10 days later
+    assert.equal(closeOnOrAfter(hist, "2024-07-01"), null);
+  });
+  test("tradePerformance: buys vs sells edge", () => {
+    const buy = tradePerformance({ date: "2024-01-02", type: "purchase" }, hist, bench);
+    assert.ok(Math.abs(buy.ret - 0.5) < 1e-9 && Math.abs(buy.bench - 0.1) < 1e-9 && Math.abs(buy.edge - 0.4) < 1e-9);
+    const sell = tradePerformance({ date: "2024-01-02", type: "sale (full)" }, hist, bench);
+    assert.ok(Math.abs(sell.edge + 0.4) < 1e-9);
+  });
+  test("buildLeaderboard requires the minimum buys and ranks by excess", () => {
+    const e = (member, edge) => ({ row: { member, party: "D", chamber: "House" }, perf: { ret: 0.1 + edge, bench: 0.1, edge } });
+    const lb = buildLeaderboard([e("A", 0.1), e("A", 0.2), e("A", -0.1), e("B", 0.5), e("C", 0.0), e("C", 0.0), e("C", 0.3)], 3);
+    assert.deepEqual(lb.map((r) => r.member), ["C", "A"]);
+    assert.equal(lb[0].rank, 1);
+    assert.ok(Math.abs(lb[1].beatRate - 2 / 3) < 1e-9);
+  });
+  test("parseYahooChart prefers adjusted closes and skips nulls", () => {
+    const parsed = parseYahooChart({ chart: { result: [{ timestamp: [86400, 172800, 259200], indicators: { quote: [{ close: [1, 2, 3] }], adjclose: [{ adjclose: [0.9, null, 2.9] }] } }] } });
+    assert.deepEqual(parsed.t, [1, 3]);
+    assert.deepEqual(parsed.c, [0.9, 2.9]);
+  });
+});
+
+describe("filters + URL state", () => {
+  const rows = enrich(getDemoTrades(Date.parse("2026-12-01T00:00:00Z")), { index: createRosterIndex(getDemoRoster()) });
+  const anchor = latestDate(rows);
+
+  test("ranges are anchored to the latest filing", () => {
+    const { from, to } = resolveRange({ ...DEFAULT_FILTERS, range: "30d" }, "2024-03-31");
+    assert.deepEqual([from, to], ["2024-03-02", "2024-03-31"]);
+    assert.deepEqual(resolveRange({ ...DEFAULT_FILTERS, range: "ytd" }, "2024-03-31"), { from: "2024-01-01", to: "2024-03-31" });
+  });
+  test("applyFilters combines conditions", () => {
+    const f = { ...DEFAULT_FILTERS, chamber: "senate", late: true };
+    const out = applyFilters(rows, f, { anchor });
+    assert.ok(out.length > 0 && out.every((r) => r.chamber === "Senate" && r.late));
+    assert.equal(applyFilters(rows, { ...DEFAULT_FILTERS, ticker: "LMT" }, { anchor }).every((r) => r.ticker === "LMT"), true);
+    const wl = applyFilters(rows, { ...DEFAULT_FILTERS, watch: true }, { anchor, watchlist: new Set(["AAPL"]) });
+    assert.ok(wl.every((r) => r.ticker === "AAPL"));
+  });
+  test("state round-trips through the URL hash", () => {
+    const state = {
+      tab: "trades", member: "Avery Holt",
+      filters: { ...DEFAULT_FILTERS, q: "lmt", chamber: "senate", range: "custom", from: "2025-01-01", to: "2025-06-30", late: true },
+      trades: { side: "buy", outliers: true, page: 3 }
+    };
+    const decoded = decodeState(encodeState(state));
+    assert.deepEqual(decoded, state);
+    assert.equal(encodeState({ tab: "overview", member: "", filters: DEFAULT_FILTERS, trades: { side: "all", outliers: false, page: 1 } }), "");
+  });
+  test("decodeState rejects junk and upgrades v1 links", () => {
+    const d = decodeState("#tab=<script>&chamber=moon&from=2024-01-01&type=sell&ticker=<x>");
+    assert.equal(d.tab, "overview");
+    assert.equal(d.filters.chamber, "all");
+    assert.equal(d.filters.range, "custom");
+    assert.equal(d.trades.side, "sell");
+    assert.equal(d.filters.ticker, "X");
+  });
+  test("activeFilterCount ignores defaults", () => {
+    assert.equal(activeFilterCount(DEFAULT_FILTERS), 0);
+    assert.equal(activeFilterCount({ ...DEFAULT_FILTERS, late: true, range: "90d" }), 2);
+  });
+});
+
+describe("areas", () => {
+  test("ticker map, sector fallback, keyword fallback", () => {
+    assert.ok(tradeAreas({ ticker: "LMT", company: "" }).includes("defense"));
+    assert.deepEqual(tradeAreas({ ticker: "ZZZZ", sector: "health-care", company: "" }), ["health"]);
+    assert.deepEqual(tradeAreas({ ticker: "ZZZZ", company: "Acme Therapeutics Inc" }), ["health"]);
+  });
+});

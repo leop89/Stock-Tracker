@@ -1,0 +1,103 @@
+// Small render helpers shared by every view. All return SafeHTML via html``.
+import { html, raw } from "../lib/html.js";
+import { icon } from "./icons.js";
+import { fmtPct, fmtPts, signClass, isBuy, isSell, sideLabel, fmtDate } from "../lib/format.js";
+import { RULES } from "../config.js";
+import { AREA_LABELS } from "../data/areas.js";
+
+export const ticker = (t) =>
+  html`<button type="button" class="ticker" data-action="filter-ticker" data-ticker="${t}" data-hover-ticker="${t}" aria-label="${t}: filter to this ticker">${t}</button>`;
+
+export const member = (name) =>
+  html`<button type="button" class="member" data-action="open-member" data-member="${name}">${name}</button>`;
+
+export function party(p) {
+  const cls = p === "D" || p === "R" || p === "I" ? p : "NA";
+  const title = { D: "Democrat", R: "Republican", I: "Independent" }[p] ?? "Party unknown";
+  return html`<span class="party party--${cls}" title="${title}">${p === "N/A" ? "–" : p}</span>`;
+}
+
+export function side(type) {
+  const cls = isBuy(type) ? "buy" : isSell(type) ? "sell" : "other";
+  return html`<span class="side side--${cls}">${sideLabel(type)}</span>`;
+}
+
+export const star = (t, on) =>
+  html`<button type="button" class="star-btn" data-action="toggle-watch" data-ticker="${t}" aria-pressed="${on ? "true" : "false"}" aria-label="${on ? "Remove" : "Add"} ${t} ${on ? "from" : "to"} watchlist">${icon("star", { size: 15 })}</button>`;
+
+export function filed(row) {
+  if (typeof row.delayDays !== "number") return html`<span class="delay">—</span>`;
+  const title = `Filed ${fmtDate(row.filed)}: ${row.delayDays} days after the trade`;
+  if (row.late) {
+    return html`<span class="flag flag--late" title="${title}. The STOCK Act limit is ${RULES.lateFilingDays} days.">${icon("clock", { size: 12 })}${row.delayDays}d late</span>`;
+  }
+  return html`<span class="delay" title="${title}">${row.delayDays}d</span>`;
+}
+
+export function overlap(row) {
+  if (!row.overlap?.length) return "";
+  const title = row.overlap.map((o) => `${o.name}: ${o.areas.map((a) => AREA_LABELS[a]).join(", ")}`).join("\n");
+  return html`<span class="flag flag--overlap" title="${`Committee overlap\n${title}`}">${icon("scale", { size: 12 })}<span class="sr-only">Committee overlap</span></span>`;
+}
+
+export function perf(p, type) {
+  if (!isBuy(type) && !isSell(type)) return html`<span class="is-muted">—</span>`;
+  if (p === undefined) return html`<span class="skel" style="width:58px;height:12px;margin-left:auto"></span>`;
+  if (p === null) return html`<span class="is-muted" title="No price history for this ticker">n/a</span>`;
+  const label = isSell(type) ? "vs S&P, after sale" : "vs S&P";
+  return html`<span class="perf" title="Stock ${fmtPct(p.ret)} since the trade; S&P 500 ${fmtPct(p.bench)} over the same period">
+    <span class="${signClass(p.ret)}">${fmtPct(p.ret)}</span>
+    <small class="${signClass(p.edge)}">${fmtPts(p.edge)} ${label}</small>
+  </span>`;
+}
+
+export function zscore(z) {
+  const hot = z >= RULES.outlierZ;
+  const pct = Math.max(4, Math.min(100, ((z + 2) / 5) * 100));
+  return html`<span class="zscore ${hot ? "is-hot" : ""}" title="Trade size vs all filings (z-score of log amount)${hot ? ": unusually large" : ""}">
+    <span class="zscore__bar"><span style="width:${pct.toFixed(0)}%"></span></span>${z.toFixed(1)}σ</span>`;
+}
+
+export function empty({ iconName = "search", title, text = "", small = false, action = null }) {
+  return html`<div class="empty ${small ? "empty--sm" : ""}">${icon(iconName, { size: small ? 20 : 26 })}<strong>${title}</strong>${text ? html`<span>${text}</span>` : ""}${action ?? ""}</div>`;
+}
+
+export function kpi({ label, iconName, value, sub = "", meter = null, tone = "" }) {
+  return html`<div class="card kpi">
+    <div class="kpi__label">${iconName ? icon(iconName, { size: 15 }) : ""}${label}</div>
+    <div class="kpi__value ${tone}">${value}</div>
+    ${sub ? html`<div class="kpi__sub">${sub}</div>` : ""}
+    ${meter ? html`<div class="kpi__meter" aria-hidden="true">${meter.map((m) => html`<span style="width:${(m.share * 100).toFixed(1)}%;background:${raw(m.color)}"></span>`)}</div>` : ""}
+  </div>`;
+}
+
+export function skeletonRows(cols, rows = 8) {
+  return Array.from({ length: rows }, (_, r) =>
+    html`<tr>${Array.from({ length: cols }, (_, c) => html`<td><span class="skel" style="width:${40 + ((r * 7 + c * 13) % 50)}%;height:12px"></span></td>`)}</tr>`);
+}
+
+/**
+ * Sortable data table.
+ * columns: [{key, label, num?, sortable?, render(row), className?}]
+ * sort: {key, dir}; sortAction: data-action used on header buttons.
+ */
+export function table({ columns, rows, sort, sortAction, caption, rowClass = () => "", emptyState = null, loading = false }) {
+  const head = columns.map((c) => {
+    const sorted = sort && sort.key === c.key;
+    const ariaSort = sorted ? (sort.dir === 1 ? "ascending" : "descending") : null;
+    const inner = c.sortable === false || !sortAction
+      ? c.label
+      : html`<button type="button" class="th-btn" data-action="${sortAction}" data-key="${c.key}">${c.label}${icon(sorted ? (sort.dir === 1 ? "arrowUp" : "arrowDown") : "sort", { size: 12 })}</button>`;
+    return html`<th scope="col" class="${c.num ? "num" : ""} ${c.thClass ?? ""}" ${ariaSort ? raw(`aria-sort="${ariaSort}"`) : ""} ${c.title ? raw(`title="${c.title.replace(/"/g, "&quot;")}"`) : ""}>${inner}</th>`;
+  });
+  let body;
+  if (loading) body = skeletonRows(columns.length);
+  else if (!rows.length) body = html`<tr><td colspan="${columns.length}">${emptyState ?? empty({ title: "Nothing matches these filters" })}</td></tr>`;
+  else body = rows.map((r) => html`<tr class="${rowClass(r)}">${columns.map((c) => html`<td class="${c.num ? "num" : ""} ${c.className ?? ""}">${c.render(r)}</td>`)}</tr>`);
+  return html`<div class="table-wrap"><table class="data">${caption ? html`<caption class="sr-only">${caption}</caption>` : ""}<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+export function initials(name) {
+  const parts = String(name).split(" ").filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}

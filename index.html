@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Congressional Stock Tracker</title>
+  <meta name="description" content="Every stock trade disclosed by members of the U.S. House and Senate, with late filings, committee overlap and performance against the S&P 500.">
+  <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta property="og:title" content="Congressional Stock Tracker">
+  <meta property="og:description" content="Stock trades by members of Congress: late filings, committee overlap and performance vs the S&P 500.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600;700&display=swap">
+  <script>
+    // Apply the saved theme before first paint to avoid a flash of the wrong theme.
+    (function () {
+      try {
+        var t = localStorage.getItem("cst.theme") || "system";
+        if (t === "system") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        document.documentElement.dataset.theme = t;
+      } catch (e) { document.documentElement.dataset.theme = "dark"; }
+    })();
+  </script>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="modulepreload" href="js/main.js">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="app-header">
+    <div class="container app-header__inner">
+      <a class="brand" href="./">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+          <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7ff"/><stop offset="1" stop-color="#3b6fe0"/></linearGradient></defs>
+          <rect width="32" height="32" rx="8" fill="url(#bm)"/>
+          <path d="M7 24.5h18M9 21.5v-7M13.7 21.5v-7M18.3 21.5v-7M23 21.5v-7M7.5 12.5L16 7l8.5 5.5z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand__name">Congressional Stock Tracker <span>/ disclosures</span></span>
+      </a>
+      <button type="button" id="sourceBtn" class="source-pill" data-action="open-menu" data-menu="source" aria-haspopup="menu" aria-expanded="false">
+        <span class="dot dot--loading"></span><span id="sourceLabel">Loading…</span>
+      </button>
+      <div class="header-spacer"></div>
+      <label class="search" for="searchInput">
+        <span class="sr-only">Search tickers, members or companies</span>
+        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+        <input id="searchInput" type="search" placeholder="Search ticker, member or company" autocomplete="off" spellcheck="false">
+        <span class="kbd" aria-hidden="true">/</span>
+        <button type="button" class="search__clear" data-action="clear-search" aria-label="Clear search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </label>
+      <div class="header-actions">
+        <button type="button" id="refreshBtn" class="icon-btn" data-action="refresh" aria-label="Fetch live data" title="Fetch live data"></button>
+        <button type="button" id="shareBtn" class="icon-btn header-hide-sm" data-action="copy-link" aria-label="Copy link to this view" title="Copy link to this view"></button>
+        <button type="button" id="moreBtn" class="icon-btn" data-action="open-menu" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More options" title="More options"></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="container page" tabindex="-1">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Congressional stock trades</h1>
+        <p class="page-sub">Stock trades disclosed by members of the House and Senate, with late filings, committee overlap and how their picks performed against the market.</p>
+      </div>
+    </div>
+
+    <div id="notice" aria-live="polite"></div>
+
+    <div id="filterbar" class="filterbar" role="toolbar" aria-label="Filters"></div>
+
+    <div class="tabs-row">
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button type="button" role="tab" id="tab-overview" class="tab" data-action="set-tab" data-value="overview" aria-controls="view-overview"></button>
+        <button type="button" role="tab" id="tab-trades" class="tab" data-action="set-tab" data-value="trades" aria-controls="view-trades"></button>
+        <button type="button" role="tab" id="tab-performance" class="tab" data-action="set-tab" data-value="performance" aria-controls="view-performance"></button>
+      </div>
+      <div class="tabs-meta" id="tabsMeta" aria-live="polite"></div>
+    </div>
+
+    <section id="view-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="-1"></section>
+    <section id="view-trades" role="tabpanel" aria-labelledby="tab-trades" tabindex="-1" hidden></section>
+    <section id="view-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="-1" hidden></section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div>
+          <h2>Data</h2>
+          <p>Trades come from the Capitol Trades API, collected daily by a scheduled job, with House &amp; Senate Stock Watcher archives as a fallback. Party and committee data come from the public <a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">congress-legislators</a> dataset, which covers current members only. Prices are from Yahoo Finance.</p>
+        </div>
+        <div>
+          <h2>Method</h2>
+          <p>Amounts are midpoints of the disclosed ranges. <strong>Late</strong> means filed more than 45 days after the trade (STOCK Act). <strong>Committee overlap</strong> is a rough flag: the stock's industry falls in an area one of the member's current committees oversees. It's a lead, not evidence of wrongdoing.</p>
+        </div>
+        <div>
+          <h2>Disclaimer</h2>
+          <p>For research and education only. This is not investment advice. Disclosures can lag trades by up to 45 days, and filings sometimes contain errors. Check anything important against the official House and Senate filings.</p>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <span id="footerVersion"></span>
+        <span><a href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener noreferrer">House filings</a> · <a href="https://efdsearch.senate.gov/search/" target="_blank" rel="noopener noreferrer">Senate filings</a> · <a href="https://github.com/leop89/stock-tracker" target="_blank" rel="noopener noreferrer">Source</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="drawer" class="drawer" hidden>
+    <div class="drawer__backdrop" data-action="close-drawer"></div>
+    <div class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title" id="drawerPanel"></div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <noscript><p style="padding:24px;text-align:center">This tracker needs JavaScript to load and filter disclosures.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+// Filter model + pure filtering, and the URL encoding of UI state.
+import { addDays } from "../lib/format.js";
+
+export const DEFAULT_FILTERS = Object.freeze({
+  q: "",
+  ticker: "",
+  chamber: "all",   // all | house | senate
+  party: "all",     // all | D | R | I
+  range: "all",     // all | 30d | 90d | 1y | ytd | custom
+  from: "",
+  to: "",
+  watch: false,
+  late: false,
+  overlap: false
+});
+
+export const RANGE_PRESETS = [
+  { id: "30d", label: "Last 30 days", days: 30 },
+  { id: "90d", label: "Last 90 days", days: 90 },
+  { id: "1y", label: "Last 12 months", days: 365 },
+  { id: "ytd", label: "Year to date" },
+  { id: "all", label: "All time" }
+];
+
+/**
+ * Presets are relative to the latest filing in the data, not today, so they still
+ * mean something on archived or stale data.
+ */
+export function resolveRange(filters, anchorISO) {
+  if (filters.range === "custom") return { from: filters.from, to: filters.to };
+  if (!anchorISO || filters.range === "all") return { from: "", to: "" };
+  if (filters.range === "ytd") return { from: `${anchorISO.slice(0, 4)}-01-01`, to: anchorISO };
+  const preset = RANGE_PRESETS.find((p) => p.id === filters.range);
+  return preset?.days ? { from: addDays(anchorISO, -preset.days + 1), to: anchorISO } : { from: "", to: "" };
+}
+
+export function applyFilters(rows, filters, { anchor = "", watchlist = new Set() } = {}) {
+  const { from, to } = resolveRange(filters, anchor);
+  const q = filters.q.trim().toLowerCase();
+  return rows.filter((r) => {
+    if (filters.chamber !== "all" && r.chamber.toLowerCase() !== filters.chamber) return false;
+    if (filters.party !== "all" && r.party !== filters.party) return false;
+    if (from && r.date < from) return false;
+    if (to && r.date > to) return false;
+    if (filters.ticker && r.ticker !== filters.ticker) return false;
+    if (filters.watch && !watchlist.has(r.ticker)) return false;
+    if (filters.late && !r.late) return false;
+    if (filters.overlap && !r.overlap.length) return false;
+    if (q && !(r.ticker.toLowerCase().includes(q) || r.member.toLowerCase().includes(q) || r.company.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+
+export function activeFilterCount(f) {
+  let n = 0;
+  for (const k of Object.keys(DEFAULT_FILTERS)) {
+    if (k === "from" || k === "to") continue;
+    if (f[k] !== DEFAULT_FILTERS[k]) n++;
+  }
+  return n;
+}
+
+/* ---------- URL state ---------- */
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const TABS = ["overview", "trades", "performance"];
+const SIDES = ["all", "buy", "sell"];
+
+/** Serialize the shareable parts of state to a hash string (no leading #). */
+export function encodeState({ filters, tab, trades, member }) {
+  const p = new URLSearchParams();
+  if (tab !== "overview") p.set("tab", tab);
+  for (const [k, def] of Object.entries(DEFAULT_FILTERS)) {
+    const v = filters[k];
+    if (v === def) continue;
+    if ((k === "from" || k === "to") && filters.range !== "custom") continue;
+    p.set(k, typeof v === "boolean" ? "1" : v);
+  }
+  if (trades.side !== "all") p.set("side", trades.side);
+  if (trades.outliers) p.set("outliers", "1");
+  if (trades.page > 1) p.set("page", String(trades.page));
+  if (member) p.set("member", member);
+  return p.toString();
+}
+
+/** Parse a hash string into a validated state patch. Unknown or bad values fall back to defaults. */
+export function decodeState(hash) {
+  const p = new URLSearchParams(String(hash || "").replace(/^#/, ""));
+  const pick = (k, allowed, def) => (allowed.includes(p.get(k)) ? p.get(k) : def);
+  const filters = {
+    ...DEFAULT_FILTERS,
+    q: (p.get("q") || "").slice(0, 80),
+    ticker: (p.get("ticker") || "").toUpperCase().replace(/[^A-Z0-9.\-]/g, "").slice(0, 10),
+    chamber: pick("chamber", ["all", "house", "senate"], "all"),
+    party: pick("party", ["all", "D", "R", "I"], "all"),
+    range: pick("range", ["all", "30d", "90d", "1y", "ytd", "custom"], "all"),
+    from: ISO.test(p.get("from") || "") ? p.get("from") : "",
+    to: ISO.test(p.get("to") || "") ? p.get("to") : "",
+    watch: p.get("watch") === "1",
+    late: p.get("late") === "1",
+    overlap: p.get("overlap") === "1"
+  };
+  // Backward compatibility with v1 links (#from=…&to=… without range)
+  if ((filters.from || filters.to) && filters.range === "all") filters.range = "custom";
+  const legacyType = p.get("type");
+  return {
+    filters,
+    tab: pick("tab", TABS, "overview"),
+    trades: {
+      side: pick("side", SIDES, SIDES.includes(legacyType) ? legacyType : "all"),
+      outliers: p.get("outliers") === "1",
+      page: Math.max(1, parseInt(p.get("page"), 10) || 1)
+    },
+    member: (p.get("member") || "").slice(0, 80)
+  };
+}

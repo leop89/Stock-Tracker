@@ -153,7 +153,7 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 # v2.3: finishing pass
 
 **Wrong results, fixed**
-- About 900 option trades were scored as if they were shares, so buying a put (a bet against a stock) counted as buying it. Options are now labelled and left out of performance and consensus buys.
+- About 750 option trades were scored as if they were shares, so buying a put (a bet against a stock) counted as buying it. Options are now labelled and left out of performance and consensus buys.
 - A Prudential annuity was listed as the fifth most-traded stock, and priced as an unrelated fund with the same symbol. Annuities and private notes are now dropped.
 - A member with 63 buys of a single stock ranked as "most consistent". Ranking now needs at least 5 different stocks.
 - The same company could appear under two symbols (BRK.B and BRK-B).

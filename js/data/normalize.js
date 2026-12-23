@@ -83,6 +83,7 @@ export function normalizeCapitolTrades(rows) {
       chamber: chamberRaw === "house" ? "House" : chamberRaw === "senate" ? "Senate" : "N/A",
       ticker: asset.assetTicker || issuer.issuerTicker,
       company: issuer.issuerName,
+      isOption: /option/i.test(`${asset.assetType ?? ""} ${asset.instrument ?? ""}`),
       type: tx.txType,
       amount,
       partyDirect: partyFromText(pol.party),

@@ -4,8 +4,8 @@ import { makeTrade } from "./normalize.js";
 import { encodeFiling } from "./filings.js";
 import { isoToMs, sideOf, DAY_MS } from "../lib/format.js";
 
-/** 2 added filing links and first-seen times; 3 tells options apart from shares. */
-export const PACK_FORMAT = 3;
+/** 2 added filing links and first-seen times; 3-4 tell options and bonds apart from shares. */
+export const PACK_FORMAT = 4;
 
 /** Pack Trade[] into dictionaries + small arrays: about 5x smaller than plain objects. */
 export function packTrades(trades) {
@@ -133,7 +133,7 @@ export function dropRefiled(trades, memberKey) {
  */
 export function stampAdded(rows, previous, now) {
   if (!previous?.length) return rows;
-  const key = (t) => [t.member, t.ticker, t.option, t.date, t.type, Math.round(t.amount), t.filed].join("|");
+  const key = (t) => [t.member, t.ticker, t.date, t.type, Math.round(t.amount), t.filed].join("|");
   const known = new Map();
   for (const p of previous) {
     const t = makeTrade(p); // an older file may predate today's clean-up rules

@@ -18,12 +18,15 @@ function optionSymbol(s) {
   return m ? { ticker: m[1], option: describeOption(m[5] === "C" ? "Call" : "Put", m[6] / 1000, m[3], m[4], m[2]) } : null;
 }
 
-/** Option details written into the asset name, "" if it isn't an option. */
+/** Contract terms from free text: "CALL … Strike price $340; Expires 2/19/2027". */
+export const optionTerms = (text) => optionInName(String(text), true);
+
+/** Option details written into an asset name, "" if it isn't an option. */
 function optionInName(name, isOption) {
   const says = /\bOption Type:|\b(call|put)s?\b[^a-z]*\boptions?\b|\boptions?\b[^a-z]*\b(call|put)s?\b|\b(call|put)s?\b.*\b(strike|expir)|\bstock options?\b|\b(call|put) \d/i.test(name);
   if (!says && !isOption) return "";
   const kind = name.match(/\b(call|put)s?\b/i)?.[1].toLowerCase();
-  const strike = name.match(/\$\s?([\d,]+(?:\.\d+)?)/)?.[1].replace(/,/g, "");
+  const strike = (name.match(/strike[^$]{0,20}\$\s?([\d,]*\d(?:\.\d+)?)/i) ?? name.match(/\$\s?([\d,]*\d(?:\.\d+)?)/))?.[1].replace(/,/g, "");
   const date = name.match(/(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/) ?? [];
   return describeOption(kind === "call" ? "Call" : kind === "put" ? "Put" : "Option", kind && strike, date[1], date[2], date[3]);
 }

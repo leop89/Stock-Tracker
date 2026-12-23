@@ -291,6 +291,11 @@ describe("assets", () => {
     assert.deepEqual(["BRK/B", "BRK-B", "FB", "-- RTX", "JNJ KVUE", "BTC-USD", "RILA", "8376923Z", "--"].map((t) => identifyAsset(t, "").ticker), ["BRK.B", "BRK.B", "META", "RTX", "JNJ", "$BTC", "--", "--", "--"]);
     assert.deepEqual(["GE VERNOVA INC", "CORE & MAIN INC", "MPLX LP", "iShares Trust", "Exxon Mobil Corporation Common Stock"].map(tidyCompany), ["GE Vernova Inc", "Core & Main Inc", "MPLX LP", "iShares Trust", "Exxon Mobil Corporation"]);
   });
+  test("Capitol Trades: options keep their terms, bonds aren't stock", () => {
+    const row = (asset, comment) => ({ txDate: "2026-12-01", filingDate: "2026-12-10", txType: "buy", value: 8000, asset, comment, issuer: { issuerName: "Microsoft Corp", issuerTicker: "MSFT:US" }, politician: { firstName: "Jane", lastName: "Doe", chamber: "house" } });
+    const [o, s, ...rest] = normalizeCapitolTrades([row({ assetType: "stock-options", assetTicker: "MSFT:US", instrument: "CALL" }, "Managed account. Call options; Strike price $340; Expires 2/19/2027"), row({ assetType: "stock" }), row({ assetType: "corporate-bond" }), row({ assetType: "preferred-shares" })]);
+    assert.deepEqual([o.ticker, o.option, s.ticker, s.option, rest.length], ["MSFT", "Call $340 expires Feb 19, 2027", "MSFT", "", 0]);
+  });
   test("an option is never scored as if it were the stock", () => {
     const h = { t: [19724, 19800], c: [100, 200] };
     const t = { date: "2024-01-02", side: 1 };

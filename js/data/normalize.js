@@ -1,6 +1,6 @@
 // Turn each source's raw rows into one record shape. Pure; shared by the browser and
 // the scheduled data job (scripts/build-data.mjs).
-import { identifyAsset } from "./assets.js";
+import { identifyAsset, optionTerms } from "./assets.js";
 import { encodeFiling } from "./filings.js";
 import { toISODate, daysBetween, sideOf } from "../lib/format.js";
 
@@ -65,10 +65,13 @@ function partyFromText(text) {
   return "N/A";
 }
 
+const NOT_LISTED = /bond|municipal|non-public|venture|private|hedge|ownership/;
+
 /** Capitol Trades BFF rows. */
 export function normalizeCapitolTrades(rows) {
   return rows.map((tx) => {
     const asset = tx.asset || {};
+    const kind = String(asset.assetType || "").toLowerCase();
     const pol = tx.politician || {};
     const issuer = tx.issuer || {};
     let amount = 0;
@@ -81,9 +84,10 @@ export function normalizeCapitolTrades(rows) {
       delayDays: typeof tx.reportingGap === "number" ? tx.reportingGap : null,
       member: `${pol.firstName || pol.nickname || ""} ${pol.lastName || ""}`,
       chamber: chamberRaw === "house" ? "House" : chamberRaw === "senate" ? "Senate" : "N/A",
-      ticker: asset.assetTicker || issuer.issuerTicker,
+      // Only shares may borrow the issuer's symbol: a Microsoft bond isn't MSFT.
+      ticker: NOT_LISTED.test(kind) ? "" : asset.assetTicker || (!kind || kind === "stock" || kind === "stock-options" ? issuer.issuerTicker : ""),
       company: issuer.issuerName,
-      isOption: /option/i.test(`${asset.assetType ?? ""} ${asset.instrument ?? ""}`),
+      option: kind === "stock-options" ? optionTerms(`${asset.instrument ?? ""} ${tx.comment ?? ""}`) : "",
       type: tx.txType,
       amount,
       partyDirect: partyFromText(pol.party),

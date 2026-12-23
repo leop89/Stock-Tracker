@@ -98,8 +98,6 @@ async function buildTrades() {
   const kinds = {};
   for (const r of raw) { const k = r.asset?.assetType ?? "unlabelled"; kinds[k] = (kinds[k] ?? 0) + 1; }
   log(`  asset types: ${JSON.stringify(kinds)}`);
-  const odd = raw.find((r) => /option|call|put/i.test(JSON.stringify([r.asset, r.comment])));
-  if (odd) log(`  sample option row: ${JSON.stringify({ asset: odd.asset, issuer: odd.issuer?.issuerName, comment: odd.comment }).slice(0, 500)}`);
   const linked = rows.filter((t) => t.filing).length;
   log(`trades: ${linked} of ${rows.length} link to a filing, ${rows.filter((t) => t.added === now).length} new since the last run`);
   if (linked < rows.length) log("  unrecognized filing links:", JSON.stringify([...new Set(raw.filter((r) => !encodeFiling(r.filingURL)).map((r) => r.filingURL))].slice(0, 5)));

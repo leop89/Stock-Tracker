@@ -81,6 +81,7 @@ describe("normalize", () => {
     }]);
     assert.deepEqual([t.partyDirect, t.chamber, t.ticker, t.delayDays, t.amount], ["D", "Senate", "NVDA", 28, 32500]);
   });
+  test("share-class tickers use dots", () => { assert.equal(makeTrade({ ticker: "BRK/B:US" }).ticker, "BRK.B"); assert.equal(makeTrade({ ticker: "N/A" }).ticker, "--"); });
   test("cleanName strips honorifics", () => { assert.equal(cleanName("Hon. Dr. Mark Green"), "Mark Green"); });
 });
 

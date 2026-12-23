@@ -14,11 +14,11 @@ import { mkdir, readFile, writeFile, readdir, unlink } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { normalizeCapitolTrades } from "../js/data/normalize.js";
+import { makeTrade, normalizeCapitolTrades } from "../js/data/normalize.js";
 import { compactRoster } from "../js/data/roster.js";
 import { parseYahooChart } from "../js/data/prices.js";
 import { ENDPOINTS, RULES } from "../js/config.js";
-import { isBuy } from "../js/lib/format.js";
+import { isBuy, isSell, isoToMs, DAY_MS } from "../js/lib/format.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
@@ -28,8 +28,8 @@ const args = new Set(process.argv.slice(2));
 const CONFIG = {
   tradePages: 40,          // × 100 rows
   minTradesToPublish: 50,  // refuse to overwrite a good snapshot with a near-empty one
-  priceTickers: 150,       // most-bought tickers to snapshot, plus the benchmark
-  priceYears: 6,
+  priceTickers: 1200,      // safety cap; normally every traded ticker fits
+  priceLeadDays: 45,       // history kept before a ticker's first trade (and minimum length)
   requestGapMs: 350
 };
 
@@ -102,13 +102,19 @@ async function buildRoster() {
 /* ---------- Prices ---------- */
 async function buildPrices(trades) {
   const counts = new Map();
-  for (const t of trades) if (isBuy(t.type) && t.ticker !== "--") counts.set(t.ticker, (counts.get(t.ticker) ?? 0) + 1);
-  const tickers = [RULES.benchmark, ...[...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a)).slice(0, CONFIG.priceTickers)];
-  const period1 = Math.floor(Date.now() / 1000) - CONFIG.priceYears * 365 * 86400;
+  const first = new Map();
+  for (const t of trades) {
+    if (!(isBuy(t.type) || isSell(t.type)) || !/^[A-Z][A-Z.\-]*$/.test(t.ticker)) continue; // skip placeholder IDs like 3733Z
+    counts.set(t.ticker, (counts.get(t.ticker) ?? 0) + 1);
+    for (const k of [t.ticker, RULES.benchmark]) if (!first.has(k) || t.date < first.get(k)) first.set(k, t.date);
+  }
+  const tickers = [RULES.benchmark, ...[...counts.keys()].filter((t) => t !== RULES.benchmark).sort((a, b) => counts.get(b) - counts.get(a)).slice(0, CONFIG.priceTickers)];
   const period2 = Math.floor(Date.now() / 1000);
   let ok = 0;
   for (const ticker of tickers) {
     const symbol = ticker.replace(/\./g, "-");
+    // Only as much history as the trades need: keeps files small and the repo lean.
+    const period1 = Math.floor((Math.min(isoToMs(first.get(ticker)), Date.now()) - CONFIG.priceLeadDays * DAY_MS) / 1000);
     try {
       const json = await getJSON(`${ENDPOINTS.yahooChart}${encodeURIComponent(symbol)}?period1=${period1}&period2=${period2}&interval=1d&events=div%2Csplit`, { retries: 1 });
       const hist = parseYahooChart(json);
@@ -121,9 +127,11 @@ async function buildPrices(trades) {
     await sleep(CONFIG.requestGapMs);
   }
   // Remove snapshots for tickers that dropped out of the list (keeps the repo lean)
-  const keep = new Set(tickers.map((t) => `${t}.json`));
+  const keep = new Set(["index.json", ...tickers.map((t) => `${t}.json`)]);
   if (existsSync(PRICES)) for (const f of await readdir(PRICES)) if (f.endsWith(".json") && !keep.has(f)) await unlink(join(PRICES, f));
   if (!ok) throw new Error("no price histories fetched");
+  const available = (await readdir(PRICES)).filter((f) => f !== "index.json").map((f) => f.slice(0, -5)).sort();
+  await writeJSON(join(PRICES, "index.json"), { generatedAt: new Date().toISOString(), tickers: available });
   return { requested: tickers.length, fetched: ok };
 }
 
@@ -151,6 +159,7 @@ try {
 
 if (!args.has("--skip-prices")) {
   const snapshot = await readJSON(join(DATA, "trades.json"));
+  if (snapshot?.rows) snapshot.rows = snapshot.rows.map(makeTrade);
   if (snapshot?.rows?.length) {
     try {
       const r = await buildPrices(snapshot.rows);

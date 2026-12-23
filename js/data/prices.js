@@ -27,6 +27,16 @@ export function parseYahooChart(json) {
   return c.length >= 2 ? { t, c, meta: r.meta } : null;
 }
 
+// The daily job lists every ticker it priced. When that index exists it is the whole
+// truth: anything missing has no price, and we never wait on slow public proxies.
+let indexPromise = null;
+function priceIndex() {
+  indexPromise ??= fetchJSON(ENDPOINTS.priceIndex, { timeout: 8000 })
+    .then((j) => (Array.isArray(j?.tickers) && j.tickers.length ? new Set(j.tickers) : null))
+    .catch(() => null);
+  return indexPromise;
+}
+
 async function fromSnapshot(ticker) {
   const json = await fetchJSON(ENDPOINTS.snapshotPrices(ticker), { timeout: 8000 });
   if (!Array.isArray(json?.t) || json.t.length < 2) throw new Error("bad snapshot");
@@ -48,6 +58,8 @@ export function getHistory(ticker, fromISO) {
   const hit = histories.get(ticker);
   if (hit && hit.fromDay <= fromDay) return hit.promise;
   const promise = limit(async () => {
+    const index = await priceIndex();
+    if (index) return index.has(ticker) ? fromSnapshot(ticker).catch(() => null) : null;
     try {
       const snap = await fromSnapshot(ticker);
       if (snap.t[0] <= fromDay + 7) return snap;
@@ -64,7 +76,9 @@ export const getBenchmark = (fromISO) => getHistory(RULES.benchmark, fromISO);
 export function getRecent(ticker) {
   if (recents.has(ticker)) return recents.get(ticker);
   const promise = (async () => {
-    try {
+    const index = await priceIndex();
+    if (index && !index.has(ticker)) return null;
+    if (!index) try {
       const url = `${ENDPOINTS.yahooChart}${encodeURIComponent(yahooSymbol(ticker))}?range=1mo&interval=1d`;
       const parsed = parseYahooChart(await fetchViaProxies(url));
       if (parsed) {

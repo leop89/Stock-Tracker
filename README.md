@@ -39,7 +39,7 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
             │ scripts/build-data.mjs                                           │
  Capitol Trades API ──► normalize ──► data/trades.json                         │
  congress-legislators ─► compact  ──► data/roster.json   (party + committees)  │
- Yahoo Finance ───────► parse    ──► data/prices/*.json  (top 150 tickers+SPY) │
+ Yahoo Finance ───────► parse    ──► data/prices/*.json  (all tickers + SPY)   │
             └───────────────────────────────────────────────────────────────────┘
                                          │ committed to the repo
                                          ▼
@@ -71,7 +71,7 @@ js/
   core/               analytics + filters: pure functions, fully unit-tested
   ui/                 icons, components, menus, overlays, charts, views/*
 scripts/build-data.mjs  the scheduled data job
-tests/                node --test unit tests (34)
+tests/                node --test unit tests (35)
 ```
 
 Design decisions worth knowing:
@@ -87,7 +87,7 @@ Any static server works. ES modules don't load from `file://`.
 
 ```bash
 python3 -m http.server 8080     # then open http://localhost:8080
-npm test                        # 34 unit tests, Node 20+
+npm test                        # 35 unit tests, Node 20+
 node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 ```
 
@@ -98,7 +98,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 34 unit tests (`npm test`) run in CI on every push.
+- 35 unit tests (`npm test`) run in CI on every push.
 - An automated accessibility audit (axe-core) shows zero violations across overview, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

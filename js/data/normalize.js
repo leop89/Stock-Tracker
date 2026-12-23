@@ -23,8 +23,8 @@ export function cleanName(name) {
 }
 
 function cleanTicker(t) {
-  const s = String(t ?? "").split(":")[0].toUpperCase().trim();
-  return s && s !== "--" && s !== "N/A" ? s : "--";
+  const s = String(t ?? "").split(":")[0].toUpperCase().trim().replace("/", "."); // BRK/B → BRK.B
+  return s && s !== "--" && s !== "N.A" ? s : "--";
 }
 
 /** @returns {Trade} */

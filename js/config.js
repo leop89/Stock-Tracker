@@ -6,6 +6,7 @@ export const ENDPOINTS = {
   // Same-origin snapshots written by .github/workflows/refresh-data.yml
   snapshotTrades: "./data/trades.json",
   snapshotRoster: "./data/roster.json",
+  priceIndex: "./data/prices/index.json",
   snapshotPrices: (ticker) => `./data/prices/${encodeURIComponent(ticker)}.json`,
 
   capitolTrades: "https://bff.capitoltrades.com/trades",

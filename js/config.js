@@ -1,6 +1,6 @@
 // All tunable numbers and endpoints in one place.
 
-export const APP_VERSION = "2.3.0";
+export const APP_VERSION = "2.4.0";
 
 export const SITE_URL = "https://leop89.github.io/Stock-Tracker/";
 
@@ -40,7 +40,11 @@ export const RULES = {
   benchmark: "SPY"
 };
 
+/** Dollars per copied trade offered on the What if tab. */
+export const STAKES = [100, 1000, 10000];
+
 export const UI = {
+  copyPickRows: 10,
   tradesPageSize: 25,
   latestPageSize: 15,
   latestPreviewRows: 5,

@@ -53,6 +53,15 @@ export function thinHistory(hist, dates, tail = 22) {
   return { t: idx.map((i) => hist.t[i]), c: idx.map((i) => +hist.c[i].toPrecision(6)) };
 }
 
+/**
+ * Real stocks don't rise sixfold or lose 92% between two closes. When a series does, it's
+ * a reused symbol, a missed split or a corrupt quote, and no return from it means anything.
+ */
+export function hasImpossibleJump({ c }) {
+  for (let i = 1; i < c.length; i++) { const x = c[i] / c[i - 1]; if (x > 6 || x < 0.08) return true; }
+  return false;
+}
+
 /* ---------- Copying trades (data/history.json, loaded only by the What if tab) ---------- */
 
 export const monthOf = (day) => { const d = new Date(day * DAY_MS); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };

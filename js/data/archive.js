@@ -4,8 +4,9 @@ import { makeTrade } from "./normalize.js";
 import { encodeFiling } from "./filings.js";
 import { isoToMs, sideOf, DAY_MS } from "../lib/format.js";
 
-/** 2 added filing links and first-seen times; 3-4 tell options and bonds apart from shares. */
-export const PACK_FORMAT = 4;
+/** 2 added filing links and first-seen times; 3-4 tell options and bonds apart from shares;
+ * 5 has House filing dates before 2020 from the Clerk's index. */
+export const PACK_FORMAT = 5;
 
 /** Pack Trade[] into dictionaries + small arrays: about 5x smaller than plain objects. */
 export function packTrades(trades) {
@@ -85,7 +86,8 @@ export function mergeAmendments(items) {
   return [...trades.values()].flatMap((docs) => {
     const list = [...docs.values()].sort((a, b) => (a[0].filedAt < b[0].filedAt ? -1 : 1));
     const best = list.reduce((a, b) => (b.length >= a.length ? b : a));
-    return best.map((x) => ({ ...x, filedAt: list[0][0].filedAt }));
+    const first = list.find((d) => d[0].filedAt)?.[0].filedAt ?? "";
+    return best.map((x) => ({ ...x, filedAt: first }));
   });
 }
 

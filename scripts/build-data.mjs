@@ -15,7 +15,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
 import { compactRoster, createRosterIndex } from "../js/data/roster.js";
-import { parseYahooChart, thinHistory, copyHistory, copyDate, yahooSymbol } from "../js/data/prices.js";
+import { parseYahooChart, thinHistory, copyHistory, copyDate, hasImpossibleJump, yahooSymbol } from "../js/data/prices.js";
 import { packTrades, unpackTrades, stampAdded, PACK_FORMAT } from "../js/data/archive.js";
 import { SITE_URL, UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
@@ -180,7 +180,9 @@ async function buildPrices(trades) {
       try {
         const hist = parseYahooChart(await getJSON(`${UPSTREAM.yahooChart}${encodeURIComponent(yahooSymbol(t))}?period1=${period1}&period2=${Math.max(period2, period1 + 60 * 86400)}&interval=1d&events=div%2Csplit`, { retries: 2 }));
         throttled = 0;
-        if (!hist) { delete tickers[t]; delete history[t]; missing[t] = today; continue; }
+        const corrupt = hist && hasImpossibleJump(hist);
+        if (corrupt) log(`  price ${t}: rejected, impossible jump`);
+        if (!hist || corrupt) { delete tickers[t]; delete history[t]; missing[t] = today; continue; }
         tickers[t] = { f: today, ...thinHistory(hist, dates, t === RULES.benchmark ? Infinity : 22) };
         if (t !== RULES.benchmark) history[t] = copyHistory(hist, copyDatesOf.get(t));
         delete missing[t];

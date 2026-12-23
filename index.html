@@ -52,6 +52,8 @@
   <link rel="modulepreload" href="js/data/prices.js">
   <link rel="modulepreload" href="js/core/analytics.js">
   <link rel="modulepreload" href="js/core/filters.js">
+  <link rel="modulepreload" href="js/core/copycat.js">
+  <link rel="modulepreload" href="js/ui/views/whatif.js">
   <link rel="modulepreload" href="js/data/filings.js">
   <link rel="modulepreload" href="js/data/assets.js">
   <link rel="modulepreload" href="js/core/feeds.js">
@@ -122,6 +124,7 @@
         <button type="button" role="tab" id="tab-latest" class="tab" data-action="set-tab" data-value="latest" aria-controls="view-latest"></button>
         <button type="button" role="tab" id="tab-trades" class="tab" data-action="set-tab" data-value="trades" aria-controls="view-trades"></button>
         <button type="button" role="tab" id="tab-performance" class="tab" data-action="set-tab" data-value="performance" aria-controls="view-performance"></button>
+        <button type="button" role="tab" id="tab-whatif" class="tab" data-action="set-tab" data-value="whatif" aria-controls="view-whatif"></button>
       </div>
       <div class="tabs-meta" id="tabsMeta" aria-live="polite"></div>
     </div>
@@ -130,6 +133,7 @@
     <section id="view-latest" role="tabpanel" aria-labelledby="tab-latest" tabindex="-1" hidden></section>
     <section id="view-trades" role="tabpanel" aria-labelledby="tab-trades" tabindex="-1" hidden></section>
     <section id="view-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="-1" hidden></section>
+    <section id="view-whatif" role="tabpanel" aria-labelledby="tab-whatif" tabindex="-1" hidden></section>
   </main>
 
   <footer class="footer">

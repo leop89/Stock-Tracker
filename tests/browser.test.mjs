@@ -86,6 +86,31 @@ test("profile opens, traps focus and closes; following drives the watchlist", ()
   await page.waitForFunction((n) => [...document.querySelectorAll("#view-latest .member")].every((m) => m.textContent === n), name);
 }));
 
+test("What if: pick a member, change the amount, share the link", () => visit("", async (page) => {
+  let asked = 0;
+  page.on("request", (r) => { if (r.url().includes("history.json")) asked++; });
+  await loaded(page);
+  assert.equal(asked, 0, "history.json should load only when the tab needs it");
+  await page.click("#tab-whatif");
+  await page.waitForSelector("#valueChart .line-you");
+  assert.equal(asked, 1);
+  const name = await page.locator("#view-whatif tbody .member").first().innerText();
+  await page.locator("#view-whatif tbody .member").first().click();
+  await page.waitForFunction((n) => document.getElementById("whoInput").value === n, name);
+  const have = () => page.locator("#view-whatif .kpi__value").first().innerText();
+  const before = await have();
+  await page.click("[data-action=set-stake][data-value='100']");
+  await page.waitForURL(/stake=100/);
+  assert.notEqual(await have(), before);
+  await page.click("[data-action=set-exit][data-value='1']");
+  await page.waitForURL(/exit=1/);
+  const shared = await have();
+  await page.reload();
+  await page.waitForSelector("#valueChart .line-you");
+  assert.equal(await have(), shared);
+  assert.equal(await page.inputValue("#whoInput"), name);
+}));
+
 test("the CSV export matches the view", () => visit("#tab=trades&chamber=senate&range=1y", async (page) => {
   await loaded(page);
   const total = +(await page.locator("#view-trades .pager__info strong").first().innerText()).replace(/,/g, "");
@@ -98,7 +123,7 @@ test("the CSV export matches the view", () => visit("#tab=trades&chamber=senate&
 for (const colorScheme of ["light", "dark"]) {
   test(`phone layout, ${colorScheme}`, () => visit("", async (page) => {
     await loaded(page);
-    for (const tab of ["overview", "latest", "trades", "performance"]) {
+    for (const tab of ["overview", "latest", "trades", "whatif", "performance"]) {
       await page.click(`#tab-${tab}`);
       await noSidewaysScroll(page);
     }

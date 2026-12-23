@@ -8,10 +8,12 @@
 //     (Ro Khanna's, for one) that parsers can't read. Neither source is complete, so each
 //     member-month uses whichever lists more trades
 //   House before 2020: TattooedHead/house-stock-watcher-data
-//     (rows are 97-99% accurate, but roughly half the trades are missing)
+//     (rows are 97-99% accurate, but roughly half the trades are missing, and its
+//     disclosure dates are unreliable, so those come from the House Clerk's own index)
 import { gunzipSync } from "node:zlib";
 import { toISODate } from "../js/lib/format.js";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
+import { houseFilingDates } from "./house-index.mjs";
 import { createRosterIndex } from "../js/data/roster.js";
 import { normalizeOfficial, packTrades, mergeAmendments, fullerOf, dropRefiled } from "../js/data/archive.js";
 import { UPSTREAM, ARCHIVE_CUTOFF } from "../js/config.js";
@@ -74,14 +76,27 @@ function watcherRow(x, docId, docUrl) {
   };
 }
 
-async function earlyHouse() {
+async function earlyHouse(log) {
   const csv = await get(HOUSE_2020, 60_000);
   const json = await get(HOUSE_2014, 60_000);
   if (!csv || !json) throw new Error("early House data not found");
+  const dates = await houseFilingDates(get, log);
+  const stats = { confirmed: 0, corrected: 0, unknown: 0 };
+  /** Use the Clerk's filing date. Without one, keep the source's only if it can be `trusted`. */
+  const dated = (x, trusted) => {
+    const real = dates.get(String(x.provenance.sourceUrl ?? "").match(/(\d+)\.pdf$/i)?.[1]);
+    if (real) { stats.confirmed++; if (real !== x.filedAt) stats.corrected++; return { ...x, filedAt: real }; }
+    if (trusted) return x;
+    stats.unknown++;
+    return { ...x, filedAt: "" };
+  };
+  const linkYear = (x) => String(x.provenance.sourceUrl ?? "").match(/\/(\d{4})\/\d+\.pdf$/i)?.[1] ?? "";
   const from2020 = parseCSV(csv.toString("utf8"))
     .filter((x) => !/\b(bond|treasury|t-bill|notes?)\b/i.test(x.asset_description))
-    .map((x) => watcherRow(x, x.ptr_link, x.ptr_link)).filter((x) => x.filedAt >= "2020-01-01" && x.filedAt < HOUSE_OFFICIAL_FROM);
-  const before = JSON.parse(json.toString("utf8")).map((x) => watcherRow(x, x.filing_id, x.source_url)).filter((x) => x.filedAt < "2020-01-01");
+    .map((x) => dated(watcherRow(x, x.ptr_link, x.ptr_link), true)).filter((x) => x.filedAt >= "2020-01-01" && x.filedAt < HOUSE_OFFICIAL_FROM);
+  const before = JSON.parse(json.toString("utf8")).map((x) => watcherRow(x, x.filing_id, x.source_url))
+    .filter((x) => linkYear(x) < "2021").map((x) => dated(x, false)).filter((x) => (x.filedAt || linkYear(x)) < "2020");
+  log(`House filing dates before Apr 2022: ${JSON.stringify(stats)}`);
   return [...from2020, ...before].filter((x) => x.clean);
 }
 
@@ -129,7 +144,7 @@ async function capitolHistory(getJSON, log) {
 
 export async function buildArchive({ log = console.log, getJSON = null, roster = null } = {}) {
   const off = (await official()).filter(usable);
-  const early = (await earlyHouse()).filter(usable);
+  const early = (await earlyHouse(log)).filter(usable);
   const capitol = getJSON && roster ? await capitolHistory(getJSON, log) : null;
   const index = roster ? createRosterIndex(roster) : null;
   const memberKey = (t) => index?.find(t.member, t.chamber)?.b ?? t.member;

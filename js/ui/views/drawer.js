@@ -38,6 +38,7 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
       </div>
       <div class="drawer__actions">
         <button type="button" class="btn btn--sm" data-action="toggle-follow" data-member="${name}" aria-pressed="${isFollowed ? "true" : "false"}">${icon("star", { size: 13 })}${isFollowed ? "Following" : "Follow"}</button>
+        ${summary.buys ? html`<button type="button" class="btn btn--sm" data-action="copy-member" data-member="${name}">${icon("trend", { size: 13 })}What if I'd copied them?</button>` : ""}
         ${rows.length ? html`<button type="button" class="btn btn--sm" data-action="copy-feed" data-value="${memberFeed(name)}" title="Copy a feed link for ${name}">${icon("bell", { size: 13 })}Alerts</button>` : ""}
       </div>
       <button type="button" class="icon-btn drawer__close" data-action="close-drawer" aria-label="Close profile">${icon("x", { size: 18 })}</button>

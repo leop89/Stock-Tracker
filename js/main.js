@@ -7,28 +7,30 @@
 import { APP_VERSION, RULES, SITE_URL, STALE_DATA_MS, STORAGE, UI } from "./config.js";
 import { html, mount } from "./lib/html.js";
 import { createStore, memoize } from "./lib/store.js";
-import { fmtInt, fmtMoney, fmtDate, fmtPct, relativeTime, sideLabel } from "./lib/format.js";
+import { fmtInt, fmtMoney, fmtDate, fmtPct, relativeTime, sideLabel, msToISO, DAY_MS } from "./lib/format.js";
 import { loadData } from "./data/sources.js";
 import { createRosterIndex } from "./data/roster.js";
 import { getDemoTrades, getDemoRoster } from "./data/demo.js";
-import { loadPrices, recentQuote, yahooUrl } from "./data/prices.js";
+import { loadPrices, loadHistory, recentQuote, yahooUrl } from "./data/prices.js";
 import { filingUrl } from "./data/filings.js";
 import { tradeAreas, AREA_LABELS } from "./data/areas.js";
 import {
   enrich, latestDate, summarize, topTickers, monthly, byParty, consensusBuys, tickerStats,
   memberYears, memberTopTickers, tradePerformance, buildLeaderboard, sortRows
 } from "./core/analytics.js";
+import { indexSales, copyLots, copyTotals, copyTimeline, copyRanking } from "./core/copycat.js";
 import { DEFAULT_FILTERS, TABS, applyFilters, encodeState, decodeState } from "./core/filters.js";
 import { groupDisclosures, feedTickers, memberFeed, tickerFeed, opml, ALL_FEED } from "./core/feeds.js";
 import { icon } from "./ui/icons.js";
 import { openMenu, closeMenu, refreshMenu } from "./ui/menu.js";
 import { toast, setupHoverCard, trapFocus, releaseFocus } from "./ui/overlays.js";
-import { attachChartTips, monthlyTip, sparkline } from "./ui/charts.js";
+import { attachChartTips, monthlyTip, valueTip, sparkline } from "./ui/charts.js";
 import { renderFilterbar, partyMenu, dateMenu, moreMenu, sourceMenu, shortcutsMenu } from "./ui/views/filterbar.js";
 import { renderOverview } from "./ui/views/overview.js";
 import { renderLatest, alertsMenu } from "./ui/views/latest.js";
 import { renderTrades } from "./ui/views/trades.js";
 import { renderPerformance } from "./ui/views/performance.js";
+import { renderWhatIf } from "./ui/views/whatif.js";
 import { renderProfile, profilePerfSummary } from "./ui/views/drawer.js";
 
 const $ = (id) => document.getElementById(id);
@@ -54,6 +56,7 @@ const data = {
   rows: [],            // enriched Row[]
   index: null,         // roster index
   prices: null,        // {TICKER: {t, c}} once loaded
+  history: null,       // {TICKER: {t, c, m0, m}}, loaded when the What if tab first opens
   earliest: "",
   anchor: ""
 };
@@ -80,6 +83,8 @@ const store = createStore({
   topSort: { key: "volume", dir: -1 },
   lbSort: { key: "rank", dir: 1 },
   lbAll: false,
+  whatif: { ...initial.whatif, rankSort: { key: "rank", dir: 1 }, pickSort: { key: "gain", dir: -1 }, rankAll: false, picksAll: false },
+  historyStatus: "idle", // idle | loading | ready | error
   theme: savedTheme,
   chartMode: "chart",
   latest: { shown: UI.latestPageSize, open: [] },
@@ -145,6 +150,28 @@ const selectLeaderboard = memoize((rows, priceStatus) => {
   return { buys: buys.length, options: all.length - buys.length, priced: entries.length, rows: buildLeaderboard(entries) };
 });
 
+const selectSales = memoize((rowsVersion) => indexSales(data.rows)); // every sale, even ones the filters hide
+const selectBuyers = memoize((rowsVersion) => [...new Set(data.rows.filter((r) => r.side === 1).map((r) => r.member))].sort());
+const copyRun = (rows, exit) => copyLots(rows, { history: data.history, prices: data.prices, sales: exit ? selectSales(store.get().rowsVersion) : null });
+const selectCopyAll = memoize((rows, exit, version) => { const run = copyRun(rows, exit); return { ...run, ranking: copyRanking(run.lots) }; });
+const selectCopyOne = memoize((rows, exit, who, version) => copyRun(rows.filter((r) => r.member === who), exit));
+const selectCopyTimeline = memoize((lots, stake) => copyTimeline(lots, { history: data.history, prices: data.prices, stake }));
+
+/** Everything the What if tab shows. */
+function copyView(s, rows) {
+  const { who, stake, exit } = s.whatif;
+  const base = { ...s.whatif, members: s.loading ? [] : selectBuyers(s.rowsVersion) };
+  const status = s.priceStatus === "error" || s.historyStatus === "error" ? "error" : !s.loading && s.priceStatus === "ready" && s.historyStatus === "ready" ? "ready" : "loading";
+  if (status !== "ready") return { ...base, status };
+  const everyone = selectCopyAll(rows, exit, s.rowsVersion);
+  const run = who ? selectCopyOne(rows, exit, who, s.rowsVersion) : everyone;
+  return {
+    ...base, status, ranking: everyone.ranking, ranked: sortRows(everyone.ranking, s.whatif.rankSort),
+    totals: copyTotals(run.lots, stake), timeline: selectCopyTimeline(run.lots, stake), skipped: run,
+    picks: who ? sortRows(run.lots, s.whatif.pickSort, { gain: (l) => l.ret, worth: (l) => l.ret, ticker: (l) => l.row.ticker, filed: (l) => l.row.filed }) : []
+  };
+}
+
 const filtered = () => { const s = store.get(); return selectFiltered(s.rowsVersion, s.filters, s.watchVersion); };
 const tradeList = (s, rows) => selectTrades(rows, s.trades.side, s.trades.outliers, s.trades.sort, s.priceStatus);
 
@@ -201,7 +228,8 @@ function renderTabs(s, rows) {
     { id: "overview", label: "Overview", i: "grid" },
     { id: "latest", label: "Latest", i: "bell", fresh: s.loading ? 0 : selectNewCount(rows) },
     { id: "trades", label: "Trades", i: "list", count: s.loading ? null : rows.length },
-    { id: "performance", label: "Performance", i: "trophy" }
+    { id: "performance", label: "Performance", i: "trophy" },
+    { id: "whatif", label: "What if", i: "trend" }
   ];
   for (const t of tabs) {
     const el = $(`tab-${t.id}`);
@@ -246,6 +274,12 @@ function renderActiveView(s, rows) {
       page: { rows: list.slice((pageNo - 1) * UI.tradesPageSize, pageNo * UI.tradesPageSize), size: UI.tradesPageSize },
       total: list.length, pageCount, trades: { ...s.trades, page: pageNo }, watchlist, perfFor, loading: s.loading, isNew
     }));
+  } else if (s.tab === "whatif") {
+    const v = copyView(s, rows);
+    const el = $("view-whatif");
+    const changed = patch(el, renderWhatIf({ ...v, mode: s.chartMode, width: (el.clientWidth || 1000) - 38 }));
+    const wrap = changed && $("valueChart");
+    if (wrap) attachChartTips(wrap, (i) => v.timeline[i], valueTip);
   } else {
     const lb = selectLeaderboard(rows, s.priceStatus);
     patch($("view-performance"), renderPerformance({ ...lb, sorted: sortRows(lb.rows, s.lbSort), sort: s.lbSort, showAll: s.lbAll, status: s.loading ? "loading" : s.priceStatus }));
@@ -278,7 +312,7 @@ function renderDrawer(s) {
 
 function render(s) {
   const { rows, counts } = s.loading ? { rows: [], counts: null } : filtered();
-  const view = { latest: "Latest", trades: "Trades", performance: "Performance" }[s.tab];
+  const view = { latest: "Latest", trades: "Trades", performance: "Performance", whatif: "What if you'd copied them?" }[s.tab];
   document.title = [s.member || view, "Congressional Stock Tracker"].filter(Boolean).join(" · ");
   renderHeader(s);
   renderNotice(s);
@@ -304,7 +338,7 @@ window.addEventListener("hashchange", () => {
   if (next === lastHash) return;
   lastHash = next;
   const d = decodeState(next);
-  store.set((s) => ({ ...d, trades: { ...d.trades, sort: s.trades.sort } }));
+  store.set((s) => ({ ...d, trades: { ...d.trades, sort: s.trades.sort }, whatif: { ...s.whatif, ...d.whatif } }));
   $("searchInput").value = d.filters.q;
 });
 
@@ -323,7 +357,8 @@ media.addEventListener?.("change", () => applyTheme(store.get().theme));
    ====================================================================== */
 async function load({ fresh = false, demo = false } = {}) {
   const run = (load.run = Symbol("load")); // a newer load supersedes this one
-  store.set({ loading: true, error: "", priceStatus: "loading" });
+  load.fresh = fresh;
+  store.set({ loading: true, error: "", priceStatus: "loading", historyStatus: demo ? "error" : "idle" });
   const prices = demo ? Promise.reject(new Error("demo")) : loadPrices({ fresh });
   prices.catch(() => {}); // handled below, after the trades have rendered
   try {
@@ -349,6 +384,21 @@ async function load({ fresh = false, demo = false } = {}) {
     if (load.run === run) store.set({ priceStatus: "ready" });
   } catch {
     if (load.run === run) store.set({ priceStatus: "error" });
+  }
+}
+
+/** Copy-day prices are a separate 1 MB download, so only fetch them for the tab that needs them. */
+async function ensureHistory(s) {
+  if (s.tab !== "whatif" || s.historyStatus !== "idle" || s.loading) return;
+  const run = load.run;
+  store.set({ historyStatus: "loading" });
+  try {
+    const history = await loadHistory({ fresh: load.fresh });
+    if (run !== load.run) return;
+    data.history = history;
+    store.set({ historyStatus: "ready" });
+  } catch {
+    if (run === load.run) store.set({ historyStatus: "error" });
   }
 }
 
@@ -405,12 +455,21 @@ function downloadCSV(filename, header, rows) {
   download(filename, csv, "text/csv;charset=utf-8");
 }
 
+const dayISO = (n) => msToISO(n * DAY_MS);
+
 function exportView() {
   const s = store.get();
   const { rows } = filtered();
   if (s.tab === "performance") {
     downloadCSV("congress-performance.csv", ["Rank", "Member", "Party", "Chamber", "Priced buys", "Stocks", "Median return", "Median S&P", "Median excess", "Beat rate"],
       sortRows(selectLeaderboard(rows, s.priceStatus).rows, s.lbSort).map((r) => [r.rank, r.member, r.party, r.chamber, r.n, r.stocks, r.ret.toFixed(4), r.bench.toFixed(4), r.excess.toFixed(4), r.beatRate.toFixed(3)]));
+  } else if (s.tab === "whatif") {
+    const v = copyView(s, rows);
+    if (v.status !== "ready") return;
+    if (v.who) downloadCSV("congress-copied-trades.csv", ["Member", "Ticker", "Asset", "Trade date", "Disclosed", "You buy", "You sell", "Stock return", "S&P return", `$${v.stake} became`, "Official filing"],
+      v.picks.map((l) => [l.row.member, l.row.ticker, l.row.company, l.row.date, l.row.filed, dayISO(l.day), l.open ? "" : dayISO(l.end), l.ret.toFixed(4), l.bench.toFixed(4), (v.stake * (1 + l.ret)).toFixed(2), filingUrl(l.row.filing)]));
+    else downloadCSV("congress-who-to-copy.csv", ["Rank", "Member", "Party", "Chamber", "Trades", "Stocks", "Your return", "S&P return", "Difference", "Best stock", "Difference without it"],
+      v.ranked.map((r) => [r.rank, r.member, r.party, r.chamber, r.n, r.stocks, r.ret.toFixed(4), r.bench.toFixed(4), r.excess.toFixed(4), r.best, r.without.toFixed(4)]));
   } else if (s.tab === "trades") {
     downloadCSV("congress-trades.csv",
       ["Trade date", "Disclosed", "Days to disclose", "Late", "Member", "Party", "Chamber", "Ticker", "Asset", "Option contract", "Type", "Amount (midpoint)", "Size z", "Committee overlap", "Return since trade", "S&P since trade", "Official filing"],
@@ -433,6 +492,8 @@ async function copyLink() {
    ====================================================================== */
 const setFilters = (patchF) => store.set((s) => ({ filters: { ...s.filters, ...patchF }, trades: { ...s.trades, page: 1 }, latest: { shown: UI.latestPageSize, open: [] } }));
 const toggleSort = (current, key, defaultDir = -1) => (current.key === key ? { key, dir: -current.dir } : { key, dir: ["member", "ticker", "company", "chamber", "rank"].includes(key) ? 1 : defaultDir });
+
+const setWhatIf = (p) => store.set((s) => ({ whatif: { ...s.whatif, ...p } }));
 
 const selectFeedTickers = memoize((rowsVersion) => feedTickers(data.rows));
 const watchlistFeeds = () => {
@@ -487,6 +548,14 @@ const actions = {
     store.set((s) => ({ watchVersion: s.watchVersion + 1 }));
     toast(following.has(m) ? `Following ${m}` : `Unfollowed ${m}`, "star");
   },
+  "copy-member": (el) => { hover.hide(); store.set({ tab: "whatif", member: "" }); setWhatIf({ who: el.dataset.member, picksAll: false }); $("tab-whatif").scrollIntoView({ block: "center" }); },
+  "copy-everyone": () => { setWhatIf({ who: "" }); requestAnimationFrame(() => $("whoInput")?.focus()); },
+  "set-stake": (el) => setWhatIf({ stake: +el.dataset.value }),
+  "set-exit": (el) => setWhatIf({ exit: !!el.dataset.value }),
+  "sort-picks": (el) => setWhatIf({ pickSort: toggleSort(store.get().whatif.pickSort, el.dataset.key) }),
+  "sort-copy": (el) => setWhatIf({ rankSort: toggleSort(store.get().whatif.rankSort, el.dataset.key) }),
+  "toggle-picks": () => setWhatIf({ picksAll: !store.get().whatif.picksAll }),
+  "toggle-copy-ranking": () => setWhatIf({ rankAll: !store.get().whatif.rankAll }),
   "toggle-leaderboard": () => store.set((s) => ({ lbAll: !s.lbAll })),
   "toggle-disclosure": (el) => store.set((s) => {
     const { open } = s.latest, k = el.dataset.key;
@@ -536,6 +605,16 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
+  if (el.dataset?.change === "copy-who") {
+    const typed = el.value.trim().toLowerCase();
+    const names = selectBuyers(store.get().rowsVersion);
+    const hits = names.filter((n) => n.toLowerCase().includes(typed));
+    const who = !typed ? "" : names.find((n) => n.toLowerCase() === typed) ?? (hits.length === 1 ? hits[0] : null);
+    if (who === null) { toast(hits.length ? `${hits.length} members match "${el.value}". Pick one from the list.` : `No member called "${el.value}"`, "alert"); return; }
+    el.value = who;
+    setWhatIf({ who, picksAll: false });
+    return;
+  }
   if (el.matches?.("input[type=checkbox][data-action]")) actions[el.dataset.action]?.(el, e);
 });
 document.addEventListener("submit", (e) => {
@@ -592,6 +671,7 @@ window.addEventListener("resize", () => {
     if (Math.abs(window.innerWidth - lastWidth) < 8) return;
     lastWidth = window.innerWidth;
     lastHTML.delete($("view-overview"));
+    lastHTML.delete($("view-whatif"));
     render(store.get());
   }, 150);
 });
@@ -604,7 +684,7 @@ mount($("shareBtn"), icon("link", { size: 17 }));
 mount($("moreBtn"), icon("more", { size: 18 }));
 $("footerVersion").textContent = `v${APP_VERSION} · MIT licensed`;
 
-store.subscribe((s) => { render(s); syncURL(s); });
+store.subscribe((s) => { render(s); syncURL(s); ensureHistory(s); });
 render(store.get());
 load();
 

@@ -222,7 +222,8 @@ describe("filters + URL state", () => {
     const state = {
       tab: "trades", member: "Avery Holt",
       filters: { ...DEFAULT_FILTERS, q: "lmt", chamber: "senate", range: "custom", from: "2025-01-01", to: "2025-06-30", late: true },
-      trades: { side: "buy", outliers: true, page: 3 }
+      trades: { side: "buy", outliers: true, page: 3 },
+      whatif: { who: "Avery Holt", stake: 100, exit: true }
     };
     const decoded = decodeState(encodeState(state));
     assert.deepEqual(decoded, state);
@@ -356,6 +357,81 @@ import { groupDisclosures, buildFeeds, memberFeed, tickerFeed, feedTickers, opml
 import { identifyAsset, tidyCompany } from "../js/data/assets.js";
 
 import { copyHistory, copyDate } from "../js/data/prices.js";
+
+import { indexSales, copyLots, copyTotals, copyTimeline, copyRanking } from "../js/core/copycat.js";
+import { hasImpossibleJump } from "../js/data/prices.js";
+
+import { deflateRawSync } from "node:zlib";
+import { unzipEntry, parseHouseIndex } from "../scripts/house-index.mjs";
+
+test("House Clerk index: filing dates are read from the zipped XML", () => {
+  const xml = "<FinancialDisclosure><Member><Last>Doe</Last><FilingType>P</FilingType><FilingDate>1/20/2016</FilingDate><DocID>20004503</DocID></Member><Member><FilingDate></FilingDate><DocID>1</DocID></Member></FinancialDisclosure>";
+  const entry = (name, text, offset) => {
+    const data = deflateRawSync(Buffer.from(text)), n = Buffer.from(name);
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50); local.writeUInt16LE(n.length, 26);
+    const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50); central.writeUInt16LE(8, 10); central.writeUInt32LE(data.length, 20); central.writeUInt16LE(n.length, 28); central.writeUInt32LE(offset, 42);
+    return { local: Buffer.concat([local, n, data]), central: Buffer.concat([central, n]) };
+  };
+  const a = entry("2016FD.txt", "ignored", 0), b = entry("2016FD.xml", xml, a.local.length);
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50); end.writeUInt16LE(2, 10); end.writeUInt32LE(a.local.length + b.local.length, 16);
+  const zip = Buffer.concat([a.local, b.local, a.central, b.central, end]);
+  assert.deepEqual([...parseHouseIndex(unzipEntry(zip, ".xml").toString())], [["20004503", "2016-01-20"]]);
+  assert.equal(unzipEntry(Buffer.from("not a zip, just some text here"), ".xml"), null);
+});
+
+describe("copying trades", () => {
+  const D = (iso) => Date.parse(`${iso}T00:00:00Z`) / 86400000;
+  // Hand-worked: AAA goes 80 (their buy) → 100 (disclosed) → 150 (sale disclosed) → 200 now. SPY 100 → 110 → 120.
+  const series = (o) => ({ t: Object.keys(o).map(D), c: Object.values(o) });
+  const prices = {
+    SPY: series({ "2024-01-02": 98, "2024-02-02": 100, "2024-03-01": 105, "2024-03-29": 110, "2024-04-30": 120 }),
+    AAA: series({ "2024-01-02": 80, "2024-03-01": 140, "2024-04-30": 200 })
+  };
+  const history = { AAA: { ...series({ "2024-02-02": 100, "2024-03-29": 150, "2024-04-30": 200 }), m0: 2024 * 12, m: [90, 120, 150, 200] } };
+  const mk = (o) => ({ member: "Jane Doe", party: "D", chamber: "House", ticker: "AAA", side: 1, option: "", date: "2024-01-02", filed: "2024-02-01", ...o });
+  const buy = mk({}), sale = mk({ side: -1, date: "2024-03-01", filed: "2024-03-28" });
+
+  test("buys at the first close after disclosure and holds", () => {
+    const { lots } = copyLots([buy, sale], { history, prices });
+    assert.equal(lots.length, 1);
+    const t = copyTotals(lots, 1000);
+    assert.equal(t.value, 2000);               // 100 → 200
+    assert.equal(Math.round(t.bench), 1200);   // 100 → 120
+    assert.equal(t.same, 2500);                // 80 → 200, had you bought with them
+    assert.equal(Math.round(t.edge), 800);
+    assert.equal(Math.round(t.edgeWithoutBest), 0);
+  });
+  test("selling when they do stops both sides on the same day", () => {
+    const { lots } = copyLots([buy, sale], { history, prices, sales: indexSales([buy, sale]) });
+    const t = copyTotals(lots, 1000);
+    assert.deepEqual([t.value, Math.round(t.bench), Math.round(t.same)], [1500, 1100, 1750]); // same: 80 → 140
+    const line = copyTimeline(lots, { history, prices, stake: 1000 });
+    assert.deepEqual(line.map((d) => [d.ym, Math.round(d.value), Math.round(d.bench), d.invested]), [["2024-02", 1200, 1000, 1000], ["2024-03", 1500, 1100, 1000], ["2024-04", 1500, 1100, 1000]]);
+  });
+  test("skips what couldn't have been copied, and says why", () => {
+    const run = (rows, sales) => copyLots(rows, { history, prices, sales });
+    assert.equal(run([buy, { ...buy }]).lots.length, 1); // one filing, several accounts
+    assert.equal(run([mk({ option: "Call" })]).lots.length, 0);
+    assert.equal(run([mk({ ticker: "ZZZ" })]).unpriced, 1);
+    assert.equal(run([mk({ filed: "2024-04-30" })]).tooNew, 1);
+    const out = mk({ side: -1, date: "2024-01-20", filed: "2024-02-01" });
+    assert.equal(run([buy, out], indexSales([buy, out])).alreadySold, 1);
+  });
+  test("the last month of the chart equals the totals", () => {
+    const { lots } = copyLots([buy, mk({ filed: "2024-03-28", member: "Al Roe" })], { history, prices });
+    const t = copyTotals(lots, 100), end = copyTimeline(lots, { history, prices, stake: 100 }).at(-1);
+    assert.deepEqual([end.value, end.bench, end.invested].map(Math.round), [t.value, t.bench, t.invested].map(Math.round));
+  });
+  test("ranking needs enough trades and shows the result without the best stock", () => {
+    const { lots } = copyLots([buy], { history, prices });
+    assert.equal(copyRanking(lots).length, 0);
+    assert.ok(Math.abs(copyRanking(lots, 1, 1)[0].excess - 0.8) < 1e-9);
+  });
+  test("impossible prices are rejected, real shocks are not", () => {
+    assert.ok(hasImpossibleJump({ c: [317, 2.45] }) && hasImpossibleJump({ c: [0.02, 0.75] }));
+    assert.ok(!hasImpossibleJump({ c: [65, 148, 347, 193] }) && !hasImpossibleJump({ c: [20, 3] }));
+  });
+});
 
 describe("copy history", () => {
   test("keeps copy days, the latest close and month ends, filling halted months", () => {

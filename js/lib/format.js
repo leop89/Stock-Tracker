@@ -51,6 +51,14 @@ export function fmtMoney(amount, { precise = false } = {}) {
   return `${sign}$${abs.toFixed(0)}`;
 }
 
+/** Exact dollars up to a million ("$12,345"), then "$1.23M". sign: also mark gains with +. */
+export function fmtUSD(x, { sign = false } = {}) {
+  const abs = Math.abs(x);
+  const s = x <= -0.5 ? "−" : sign && x >= 0.5 ? "+" : "";
+  if (abs >= 999_999.5) return `${s}$${abs >= 1e9 ? `${(abs / 1e9).toFixed(2)}B` : `${(abs / 1e6).toFixed(abs >= 1e8 ? 0 : abs >= 1e7 ? 1 : 2)}M`}`;
+  return `${s}$${Math.round(abs).toLocaleString("en-US")}`;
+}
+
 export function fmtPct(x, digits = 1) {
   if (typeof x !== "number" || Number.isNaN(x)) return "—";
   return `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(digits)}%`;

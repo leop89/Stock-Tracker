@@ -115,7 +115,7 @@ export function shortcutsMenu() {
   const row = (k, d) => html`<div class="menu__item" style="cursor:default">${d}<span class="menu__hint">${k.map((x) => html`<span class="kbd">${x}</span> `)}</span></div>`;
   return html`<div class="menu__label">Keyboard shortcuts</div>
     ${row(["/"], "Search")}
-    ${row(["1"], "Overview")}${row(["2"], "Latest")}${row(["3"], "Trades")}${row(["4"], "Performance")}
+    ${row(["1"], "Overview")}${row(["2"], "Latest")}${row(["3"], "Trades")}${row(["4"], "Performance")}${row(["5"], "What if")}
     ${row(["Esc"], "Close panel or menu")}
     ${row(["?"], "Show shortcuts")}`;
 }

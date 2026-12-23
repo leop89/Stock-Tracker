@@ -1,5 +1,6 @@
 // Filter model + pure filtering, and the URL encoding of UI state.
 import { addDays } from "../lib/format.js";
+import { STAKES } from "../config.js";
 
 export const DEFAULT_FILTERS = Object.freeze({
   q: "",
@@ -76,11 +77,11 @@ export function activeFilterCount(f) {
 /* ---------- URL state ---------- */
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-export const TABS = ["overview", "latest", "trades", "performance"];
+export const TABS = ["overview", "latest", "trades", "performance", "whatif"];
 const SIDES = ["all", "buy", "sell"];
 
 /** Serialize the shareable parts of state to a hash string (no leading #). */
-export function encodeState({ filters, tab, trades, member }) {
+export function encodeState({ filters, tab, trades, member, whatif = {} }) {
   const p = new URLSearchParams();
   if (tab !== "overview") p.set("tab", tab);
   for (const [k, def] of Object.entries(DEFAULT_FILTERS)) {
@@ -92,6 +93,9 @@ export function encodeState({ filters, tab, trades, member }) {
   if (trades.side !== "all") p.set("side", trades.side);
   if (trades.outliers) p.set("outliers", "1");
   if (trades.page > 1) p.set("page", String(trades.page));
+  if (whatif.who) p.set("who", whatif.who);
+  if (whatif.stake && whatif.stake !== 1000) p.set("stake", String(whatif.stake));
+  if (whatif.exit) p.set("exit", "1");
   if (member) p.set("member", member);
   return p.toString();
 }
@@ -123,6 +127,11 @@ export function decodeState(hash) {
       side: pick("side", SIDES, SIDES.includes(legacyType) ? legacyType : "all"),
       outliers: p.get("outliers") === "1",
       page: Math.max(1, parseInt(p.get("page"), 10) || 1)
+    },
+    whatif: {
+      who: (p.get("who") || "").slice(0, 80),
+      stake: STAKES.includes(+p.get("stake")) ? +p.get("stake") : 1000,
+      exit: p.get("exit") === "1"
     },
     member: (p.get("member") || "").slice(0, 80)
   };

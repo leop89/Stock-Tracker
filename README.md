@@ -111,7 +111,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 51 unit tests (`npm test`) and 8 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- 52 unit tests (`npm test`) and 8 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) shows zero violations across overview, latest, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

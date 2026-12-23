@@ -1,1 +1,1 @@
-{"lastRun":"2026-12-23T11:54:50.179Z","status":{"trades":{"ok":true,"count":3319},"roster":{"ok":true,"count":537},"prices":{"ok":true,"requested":732,"fetched":706}}}
+{"lastRun":"2026-12-23T12:15:44.456Z","status":{"trades":{"ok":true,"count":5166},"roster":{"ok":true,"count":1147},"archive":{"ok":true,"count":26837,"earlyHouse":0},"prices":{"ok":true,"tickers":2931,"priced":2380,"fetched":2380,"unavailable":551}}}

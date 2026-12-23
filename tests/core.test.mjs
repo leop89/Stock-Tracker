@@ -359,7 +359,7 @@ import { identifyAsset, tidyCompany } from "../js/data/assets.js";
 import { copyHistory, copyDate } from "../js/data/prices.js";
 
 import { indexSales, copyLots, copyTotals, copyTimeline, copyRanking } from "../js/core/copycat.js";
-import { hasImpossibleJump } from "../js/data/prices.js";
+import { isImplausible } from "../js/data/prices.js";
 
 import { deflateRawSync } from "node:zlib";
 import { unzipEntry, parseHouseIndex } from "../scripts/house-index.mjs";
@@ -428,8 +428,8 @@ describe("copying trades", () => {
     assert.ok(Math.abs(copyRanking(lots, 1, 1)[0].excess - 0.8) < 1e-9);
   });
   test("impossible prices are rejected, real shocks are not", () => {
-    assert.ok(hasImpossibleJump({ c: [317, 2.45] }) && hasImpossibleJump({ c: [0.02, 0.75] }));
-    assert.ok(!hasImpossibleJump({ c: [65, 148, 347, 193] }) && !hasImpossibleJump({ c: [20, 3] }));
+    assert.ok(isImplausible({ c: [317, 2.45] }) && isImplausible({ c: [0.02, 0.75] }) && isImplausible({ c: [2746340, 2746000] }, "PARA"));
+    assert.ok(!isImplausible({ c: [65, 148, 347, 193] }) && !isImplausible({ c: [20, 3] }) && !isImplausible({ c: [700000, 710000] }, "BRK.A"));
   });
 });
 

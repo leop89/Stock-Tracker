@@ -163,3 +163,15 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - An About page covers sources, coverage, definitions and limits in plain language.
 - Link previews, app icons, page titles, a 404 page and a sitemap.
 - Browser tests run in CI.
+
+---
+
+# v2.4: what if you'd copied them?
+
+- **What if tab.** Buys each disclosed purchase at the first close after it became public and compares it with the S&P 500 on the same days. The model (`js/core/copycat.js`) is pure and tested against hand-worked numbers. Its prices (`data/history.json`, about 1 MB compressed) load only when the tab is opened.
+
+**Wrong results found while building it, fixed**
+- 12,081 House filing dates from before April 2022 were wrong: the volunteer source often gave the trade's own date or the notification date. All 28,669 rows now use the House Clerk's index. This also corrects which older trades count as late.
+- Some dead companies' symbols now belong to penny stocks, and a few quotes were corrupt (Paramount at $5.4 million a share). Implausible price series are now rejected.
+
+**Limits:** the total is a sum of dollars, so it depends heavily on a few winners. The tab shows the result without the best stock for that reason. About 13% of purchases can't be priced, mostly companies since bought or delisted, which flatters older records.

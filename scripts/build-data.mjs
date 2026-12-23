@@ -15,7 +15,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
 import { compactRoster, createRosterIndex } from "../js/data/roster.js";
-import { parseYahooChart, thinHistory, copyHistory, copyDate, hasImpossibleJump, yahooSymbol } from "../js/data/prices.js";
+import { parseYahooChart, thinHistory, copyHistory, copyDate, isImplausible, yahooSymbol } from "../js/data/prices.js";
 import { packTrades, unpackTrades, stampAdded, PACK_FORMAT } from "../js/data/archive.js";
 import { SITE_URL, UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
@@ -162,7 +162,7 @@ async function buildPrices(trades) {
   for (const t of datesOf.keys()) {
     if (t === RULES.benchmark) { must.unshift(t); continue; }
     if (missing[t] && missing[t] > addDays(today, -CONFIG.priceRetryMissingDays)) continue;
-    const suspect = history[t] && hasImpossibleJump({ c: history[t].m }); // recheck it against daily prices
+    const suspect = history[t] && isImplausible({ c: history[t].m }, t); // recheck it against daily prices
     if (!tickers[t] || !history[t] || suspect || lastTrade(t) >= activeFrom) must.push(t);
     else if (tickers[t].f <= addDays(today, -CONFIG.priceStaleDays)) stale.push(t);
   }
@@ -181,8 +181,8 @@ async function buildPrices(trades) {
       try {
         const hist = parseYahooChart(await getJSON(`${UPSTREAM.yahooChart}${encodeURIComponent(yahooSymbol(t))}?period1=${period1}&period2=${Math.max(period2, period1 + 60 * 86400)}&interval=1d&events=div%2Csplit`, { retries: 2 }));
         throttled = 0;
-        const corrupt = hist && hasImpossibleJump(hist);
-        if (corrupt) log(`  price ${t}: rejected, impossible jump`);
+        const corrupt = hist && isImplausible(hist, t);
+        if (corrupt) log(`  price ${t}: rejected, implausible prices`);
         if (!hist || corrupt) { delete tickers[t]; delete history[t]; missing[t] = today; continue; }
         tickers[t] = { f: today, ...thinHistory(hist, dates, t === RULES.benchmark ? Infinity : 22) };
         if (t !== RULES.benchmark) history[t] = copyHistory(hist, copyDatesOf.get(t));

@@ -54,11 +54,17 @@ export function thinHistory(hist, dates, tail = 22) {
 }
 
 /**
- * Real stocks don't rise sixfold or lose 92% between two closes. When a series does, it's
- * a reused symbol, a missed split or a corrupt quote, and no return from it means anything.
+ * Real stocks don't rise sixfold or lose 88% between two closes, and only Berkshire's A
+ * shares cost more than $20,000. When a series does, it's a missed split, a corrupt quote or
+ * a dead company's symbol reused by a penny stock (PARA "was" $5.4 million a share), and no
+ * return from it means anything.
  */
-export function hasImpossibleJump({ c }) {
-  for (let i = 1; i < c.length; i++) { const x = c[i] / c[i - 1]; if (x > 6 || x < 0.08) return true; }
+export function isImplausible({ c }, ticker = "") {
+  for (let i = 0; i < c.length; i++) {
+    if (c[i] > 20_000 && ticker !== "BRK.A") return true;
+    const x = i ? c[i] / c[i - 1] : 1;
+    if (x > 6 || x < 0.12) return true;
+  }
   return false;
 }
 

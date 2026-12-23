@@ -28,11 +28,12 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 - **Performance:** a leaderboard of whose purchases beat SPY over the same holding periods, with beat rates.
 - **Member profiles:** committees, filing behavior, top tickers, yearly activity and recent trades with returns. They open in a drawer and can be deep-linked.
 - **Filters:** chamber, party, date range (presets or custom), watchlist (members and tickers), late filings, committee overlap, ticker and free-text search, with live counts on every toggle.
+- **What if:** what you'd have now if you'd copied a member (or everyone) the day after each disclosure, against the same money in the S&P 500. Pick the amount, hold or sell when they do, and see the result without the best stock.
 - **Shareable state:** every view is a URL. `#tab=trades&chamber=senate&late=1&member=…` restores the exact screen.
 - **Ticker hover cards** with price, 1-month sparkline and filing stats. Click a ticker to filter by it.
 - **CSV export** of whatever you're looking at.
 - **Light and dark themes** that follow the OS by default.
-- **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>4</kbd> tabs, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
+- **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>5</kbd> tabs, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
 
 ## How the data works
 
@@ -111,7 +112,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 52 unit tests (`npm test`) and 8 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- 60 unit tests (`npm test`) and 9 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) shows zero violations across overview, latest, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

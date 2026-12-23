@@ -70,10 +70,10 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
         <h3>${icon("list", { size: 13 })}Recent trades${rows.length > shown.length ? ` · latest ${shown.length} of ${fmtInt(rows.length)}` : ""}</h3>
         <div class="card">${C.table({
           caption: `Recent trades by ${name}`,
-          rows: shown,
+          rows: shown, layout: "cards",
           columns: [
             { key: "date", label: "Traded", render: (r) => fmtDate(r.date) },
-            { key: "ticker", label: "Ticker", render: (r) => html`<span class="cell-row">${C.ticker(r.ticker)}${C.overlap(r)}</span>` },
+            { key: "ticker", label: "Ticker", render: (r) => html`<span class="cell-row">${C.ticker(r.ticker)}${C.option(r)}${C.overlap(r)}</span>` },
             { key: "type", label: "Type", render: (r) => C.side(r.type) },
             { key: "amount", label: "Amount", num: true, render: (r) => fmtMoney(r.amount) },
             { key: "filed", label: "Disclosed", render: (r) => html`<span class="cell-row">${C.disclosed(r)}${C.filingLink(r)}</span>` },

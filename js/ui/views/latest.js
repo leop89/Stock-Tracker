@@ -23,7 +23,7 @@ function disclosure(g, { open, isNew, following, watchlist, perfFor }) {
     </header>
     <ul class="disclosure__rows">${rows.map((t) => html`<li>
       ${C.side(t.type)}
-      <span class="cell-row">${C.star(t.ticker, watchlist.has(t.ticker))}${C.ticker(t.ticker)}${C.overlap(t)}</span>
+      <span class="cell-row">${C.star(t.ticker, watchlist.has(t.ticker))}${C.ticker(t.ticker)}${C.option(t)}${C.overlap(t)}</span>
       <span class="asset" title="${t.company}">${t.company || "—"}</span>
       <span class="is-muted disclosure__date">${fmtDate(t.date)}</span>
       <span class="num">${fmtMoney(t.amount)}</span>

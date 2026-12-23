@@ -2,17 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ym1gnscxeDq1GWMkFGMwHdx53/Ka9EMk3zxE9zX9KzQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ym1gnscxeDq1GWMkFGMwHdx53/Ka9EMk3zxE9zX9KzQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Congressional Stock Tracker</title>
-  <meta name="description" content="Every stock trade disclosed by members of the U.S. House and Senate, with late filings, committee overlap and performance against the S&P 500.">
+  <meta name="description" content="Stock trades by members of Congress since 2012: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.">
+  <link rel="canonical" href="https://leop89.github.io/Stock-Tracker/">
   <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
-  <meta property="og:title" content="Congressional Stock Tracker">
-  <meta property="og:description" content="Stock trades by members of Congress: late filings, committee overlap and performance vs the S&P 500.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://leop89.github.io/Stock-Tracker/">
+  <meta property="og:site_name" content="Congressional Stock Tracker">
+  <meta property="og:title" content="Congressional Stock Tracker">
+  <meta property="og:description" content="Stock trades by members of Congress since 2012: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.">
+  <meta property="og:image" content="https://leop89.github.io/Stock-Tracker/assets/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Congressional Stock Tracker: see what Congress is trading">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="alternate" type="application/atom+xml" title="New congressional stock trades" href="feeds/all.xml">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script>
     // Apply the saved theme before first paint to avoid a flash of the wrong theme.
@@ -43,6 +53,7 @@
   <link rel="modulepreload" href="js/core/analytics.js">
   <link rel="modulepreload" href="js/core/filters.js">
   <link rel="modulepreload" href="js/data/filings.js">
+  <link rel="modulepreload" href="js/data/assets.js">
   <link rel="modulepreload" href="js/core/feeds.js">
   <link rel="modulepreload" href="js/ui/views/latest.js">
   <link rel="modulepreload" href="js/ui/icons.js">
@@ -70,7 +81,7 @@
           <rect width="32" height="32" rx="8" fill="url(#bm)"/>
           <path d="M7 24.5h18M9 21.5v-7M13.7 21.5v-7M18.3 21.5v-7M23 21.5v-7M7.5 12.5L16 7l8.5 5.5z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span class="brand__name">Congressional Stock Tracker <span>/ disclosures</span></span>
+        <span class="brand__name">Congressional Stock Tracker</span>
       </a>
       <button type="button" id="sourceBtn" class="source-pill" data-action="open-menu" data-menu="source" aria-haspopup="menu" aria-expanded="false">
         <span class="dot dot--loading"></span><span id="sourceLabel">Loading…</span>
@@ -97,7 +108,7 @@
     <div class="page-head">
       <div>
         <h1 class="page-title">Congressional stock trades</h1>
-        <p class="page-sub">Stock trades disclosed by members of the House and Senate, with late filings, committee overlap and how their picks performed against the market.</p>
+        <p class="page-sub">What members of the House and Senate buy and sell, how late they disclose it, and how their picks do against the market.</p>
       </div>
     </div>
 
@@ -126,20 +137,20 @@
       <div class="footer__grid">
         <div>
           <h2>Data</h2>
-          <p>Trades go back to 2012, when the STOCK Act took effect. The last few years come from Capitol Trades, updated daily, plus official filings parsed by <a href="https://github.com/LuxAlgo/market-trackers-data" target="_blank" rel="noopener noreferrer">market-trackers</a>. House filings from 2014 to 2019 are incomplete (roughly half the trades), and older filings made on paper are often missing. Party and committee data: <a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">congress-legislators</a>. Prices: Yahoo Finance.</p>
+          <p>Official House and Senate filings since 2012, updated daily. Some older filings are missing, mostly House ones before 2020. <a href="about.html#coverage">What's covered</a></p>
         </div>
         <div>
           <h2>Method</h2>
-          <p>Amounts are midpoints of the disclosed ranges. <strong>Late</strong> means filed more than 45 days after the trade (STOCK Act). <strong>Committee overlap</strong> is a rough flag: the stock's industry falls in an area one of the member's current committees oversees. Only trades from the last two years are checked. It's a lead, not evidence of wrongdoing.</p>
+          <p>Amounts are midpoints of the ranges members disclose. <strong>Late</strong> means more than 45 days after the trade. <strong>Committee overlap</strong> is a lead, not evidence of wrongdoing. <a href="about.html#definitions">Definitions</a></p>
         </div>
         <div>
           <h2>Disclaimer</h2>
-          <p>For research and education only. This is not investment advice. Disclosures can lag trades by up to 45 days, and filings sometimes contain errors. Check anything important against the official House and Senate filings.</p>
+          <p>For research and education only, not investment advice. Not affiliated with Congress or any government body. Check anything important against the official filing.</p>
         </div>
       </div>
       <div class="footer__bottom">
         <span id="footerVersion"></span>
-        <span><a href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener noreferrer">House filings</a> · <a href="https://efdsearch.senate.gov/search/" target="_blank" rel="noopener noreferrer">Senate filings</a> · <a href="https://github.com/leop89/Stock-Tracker" target="_blank" rel="noopener noreferrer">Source</a></span>
+        <span><a href="about.html">About</a> · <a href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener noreferrer">House filings</a> · <a href="https://efdsearch.senate.gov/search/" target="_blank" rel="noopener noreferrer">Senate filings</a> · <a href="https://github.com/leop89/Stock-Tracker" target="_blank" rel="noopener noreferrer">Source</a></span>
       </div>
     </div>
   </footer>

@@ -63,6 +63,7 @@ const perfCache = new Map(); // "ticker|date|side" → {ret, bench, edge} | null
 /** Performance of one trade: undefined while prices load, null if it can't be priced. */
 function perfFor(r) {
   if (store.get().priceStatus !== "ready") return store.get().priceStatus === "error" ? null : undefined;
+  if (r.option) return null;
   const key = `${r.ticker}|${r.date}|${r.side}`;
   let p = perfCache.get(key);
   if (p === undefined) perfCache.set(key, (p = tradePerformance(r, data.prices[r.ticker], data.prices[RULES.benchmark])));
@@ -78,6 +79,7 @@ const store = createStore({
   trades: { ...initial.trades, sort: { key: "date", dir: -1 } },
   topSort: { key: "volume", dir: -1 },
   lbSort: { key: "rank", dir: 1 },
+  lbAll: false,
   theme: savedTheme,
   chartMode: "chart",
   latest: { shown: UI.latestPageSize, open: [] },
@@ -137,9 +139,10 @@ const isNew = (g) => !!lastSeen && g.added > lastSeen;
 const selectNewCount = memoize((rows) => (lastSeen ? groupDisclosures(rows.filter((r) => r.added > lastSeen)).length : 0));
 
 const selectLeaderboard = memoize((rows, priceStatus) => {
-  const buys = rows.filter((r) => r.side === 1);
+  const all = rows.filter((r) => r.side === 1);
+  const buys = all.filter((r) => !r.option);
   const entries = priceStatus === "ready" ? buys.map((row) => ({ row, perf: perfFor(row) })).filter((e) => e.perf) : [];
-  return { buys: buys.length, priced: entries.length, rows: buildLeaderboard(entries) };
+  return { buys: buys.length, options: all.length - buys.length, priced: entries.length, rows: buildLeaderboard(entries) };
 });
 
 const filtered = () => { const s = store.get(); return selectFiltered(s.rowsVersion, s.filters, s.watchVersion); };
@@ -209,7 +212,7 @@ function renderTabs(s, rows) {
     $(`view-${t.id}`).hidden = !selected;
   }
   const sum = s.loading ? null : selectSummary(rows);
-  patch($("tabsMeta"), sum ? html`<strong>${fmtInt(sum.count)}</strong> trades · <strong>${fmtInt(sum.members)}</strong> members · <strong>${fmtMoney(sum.volume)}</strong> est. volume` : "");
+  patch($("tabsMeta"), !sum ? "" : s.tab === "overview" ? (sum.count ? html`${fmtDate(sum.first)} – ${fmtDate(sum.last)}` : "") : html`<strong>${fmtInt(sum.count)}</strong> trades · <strong>${fmtInt(sum.members)}</strong> members · <strong>${fmtMoney(sum.volume)}</strong> est. volume`);
 }
 
 function chartWidth() {
@@ -245,7 +248,7 @@ function renderActiveView(s, rows) {
     }));
   } else {
     const lb = selectLeaderboard(rows, s.priceStatus);
-    patch($("view-performance"), renderPerformance({ ...lb, sorted: sortRows(lb.rows, s.lbSort), sort: s.lbSort, status: s.loading ? "loading" : s.priceStatus }));
+    patch($("view-performance"), renderPerformance({ ...lb, sorted: sortRows(lb.rows, s.lbSort), sort: s.lbSort, showAll: s.lbAll, status: s.loading ? "loading" : s.priceStatus }));
   }
 }
 
@@ -275,6 +278,8 @@ function renderDrawer(s) {
 
 function render(s) {
   const { rows, counts } = s.loading ? { rows: [], counts: null } : filtered();
+  const view = { latest: "Latest", trades: "Trades", performance: "Performance" }[s.tab];
+  document.title = [s.member || view, "Congressional Stock Tracker"].filter(Boolean).join(" · ");
   renderHeader(s);
   renderNotice(s);
   patch($("filterbar"), renderFilterbar({ filters: s.filters, anchor: data.anchor, counts, rosterReady: s.hasCommittees }));
@@ -408,8 +413,8 @@ function exportView() {
       sortRows(selectLeaderboard(rows, s.priceStatus).rows, s.lbSort).map((r) => [r.rank, r.member, r.party, r.chamber, r.n, r.stocks, r.ret.toFixed(4), r.bench.toFixed(4), r.excess.toFixed(4), r.beatRate.toFixed(3)]));
   } else if (s.tab === "trades") {
     downloadCSV("congress-trades.csv",
-      ["Trade date", "Disclosed", "Days to disclose", "Late", "Member", "Party", "Chamber", "Ticker", "Asset", "Type", "Amount (midpoint)", "Size z", "Committee overlap", "Return since trade", "S&P since trade", "Official filing"],
-      tradeList(s, rows).map((r) => { const p = perfFor(r); return [r.date, r.filed, r.delayDays ?? "", r.late ? "yes" : "", r.member, r.party, r.chamber, r.ticker, r.company, sideLabel(r.type), r.amount, r.z.toFixed(2), r.overlap.map((o) => o.name).join("; "), p ? p.ret.toFixed(4) : "", p ? p.bench.toFixed(4) : "", filingUrl(r.filing)]; }));
+      ["Trade date", "Disclosed", "Days to disclose", "Late", "Member", "Party", "Chamber", "Ticker", "Asset", "Option contract", "Type", "Amount (midpoint)", "Size z", "Committee overlap", "Return since trade", "S&P since trade", "Official filing"],
+      tradeList(s, rows).map((r) => { const p = perfFor(r); return [r.date, r.filed, r.delayDays ?? "", r.late ? "yes" : "", r.member, r.party, r.chamber, r.ticker, r.company, r.option, sideLabel(r.type), r.amount, r.z.toFixed(2), r.overlap.map((o) => o.name).join("; "), p ? p.ret.toFixed(4) : "", p ? p.bench.toFixed(4) : "", filingUrl(r.filing)]; }));
   } else {
     downloadCSV("congress-top-tickers.csv", ["Rank", "Ticker", "Asset", "Members", "Buys", "Sells", "Buy volume", "Sell volume", "Net flow", "Last trade"],
       sortRows(selectOverview(rows).top, s.topSort).map((t) => [t.rank, t.ticker, t.company, t.memberCount, t.buys, t.sells, t.buyVol, t.sellVol, t.net, t.last]));
@@ -482,6 +487,7 @@ const actions = {
     store.set((s) => ({ watchVersion: s.watchVersion + 1 }));
     toast(following.has(m) ? `Following ${m}` : `Unfollowed ${m}`, "star");
   },
+  "toggle-leaderboard": () => store.set((s) => ({ lbAll: !s.lbAll })),
   "toggle-disclosure": (el) => store.set((s) => {
     const { open } = s.latest, k = el.dataset.key;
     return { latest: { ...s.latest, open: open.includes(k) ? open.filter((x) => x !== k) : [...open, k] } };

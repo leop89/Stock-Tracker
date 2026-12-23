@@ -7,19 +7,19 @@ import { RULES } from "../../config.js";
 
 const PARTY_NAME = { D: "Democrats", R: "Republicans", I: "Independents", "N/A": "Unknown party" };
 
-function kpis(s, { rosterReady, loading }) {
+function kpis(s, { rosterReady, loading, parties }) {
   if (loading) {
     return html`<div class="kpis">${Array.from({ length: 5 }, () => html`<div class="card kpi"><span class="skel" style="width:60%;height:12px"></span><span class="skel" style="width:45%;height:24px;margin-top:10px"></span><span class="skel" style="width:70%;height:10px;margin-top:8px"></span></div>`)}</div>`;
   }
   const buyShare = s.volume ? s.buyVol / s.volume : 0;
   return html`<div class="kpis">
-    ${C.kpi({ label: "Trades", iconName: "list", value: fmtInt(s.count), sub: s.first ? `${fmtDate(s.first)} – ${fmtDate(s.last)}` : "No trades" })}
+    ${C.kpi({ label: "Trades", iconName: "list", value: fmtInt(s.count), sub: s.count ? `${fmtInt(s.buys)} buys · ${fmtInt(s.sells)} sells` : "No trades" })}
     ${C.kpi({
       label: "Est. volume", iconName: "chart", value: fmtMoney(s.volume),
       sub: s.volume ? `${Math.round(buyShare * 100)}% buys · ${Math.round((1 - buyShare) * 100)}% sells` : "—",
       meter: s.volume ? [{ share: buyShare, color: "var(--buy)" }, { share: 1 - buyShare, color: "var(--sell)" }] : null
     })}
-    ${C.kpi({ label: "Members", iconName: "users", value: fmtInt(s.members), sub: `${fmtInt(s.buys)} buys · ${fmtInt(s.sells)} sells` })}
+    ${C.kpi({ label: "Members", iconName: "users", value: fmtInt(s.members), sub: ["D", "R", "I"].map((k) => [parties.find((p) => p.party === k)?.memberCount, k]).filter(([n]) => n).map(([n, k]) => `${n} ${k}`).join(" · ") })}
     ${C.kpi({
       label: "Disclosed late", iconName: "clock", value: s.lateShare === null ? "—" : fmtPct(s.lateShare, 0).replace("+", ""),
       sub: s.known ? `${fmtInt(s.late)} trades · median ${s.medianDelay} days` : "This source has no filing dates",
@@ -73,7 +73,7 @@ function consensusCard(items, anchor) {
 function topTable(top, { watchlist, sort }) {
   const max = Math.max(1, ...top.map((t) => t.volume));
   const columns = [
-    { key: "rank", label: "#", num: true, render: (t) => html`<span class="rank">${t.rank}</span>`, thClass: "rank" },
+    { key: "rank", label: "#", num: true, render: (t) => html`<span class="rank">${t.rank}</span>` },
     { key: "ticker", label: "Ticker", render: (t) => html`<span class="cell-row">${C.star(t.ticker, watchlist.has(t.ticker))}${C.ticker(t.ticker)}</span>` },
     { key: "company", label: "Asset", render: (t) => html`<span class="asset" title="${t.company}">${t.company || "—"}</span>` },
     { key: "memberCount", label: "Members", num: true, render: (t) => fmtInt(t.memberCount) },
@@ -82,7 +82,7 @@ function topTable(top, { watchlist, sort }) {
     { key: "volume", label: "Est. volume", num: true, render: (t) => html`<span class="volbar"><span class="volbar__track" aria-hidden="true"><span class="b" style="width:${((t.buyVol / max) * 100).toFixed(1)}%"></span><span class="s" style="width:${((t.sellVol / max) * 100).toFixed(1)}%"></span></span>${fmtMoney(t.volume)}</span>` },
     { key: "last", label: "Last trade", num: true, render: (t) => html`<span class="is-muted">${fmtDate(t.last)}</span>` }
   ];
-  return C.table({ columns, rows: top, sort, sortAction: "sort-top", caption: "Most traded tickers" });
+  return C.table({ columns, rows: top, sort, sortAction: "sort-top", caption: "Most traded tickers", layout: "compact" });
 }
 
 export function renderOverview(ctx) {
@@ -106,12 +106,12 @@ export function renderOverview(ctx) {
             : html`<div class="chart-wrap" id="monthlyChart">${monthlyChart(monthly, { width: chartWidth })}</div>`}
         </div>
       </section>
-      <div class="stack">${partyCard(parties)}</div>
+      ${partyCard(parties)}
     </div>
     ${consensusCard(consensus, anchor)}
     <section class="card" aria-labelledby="top-title">
       <div class="card__head"><div><h2 class="card__title" id="top-title">${icon("trophy", { size: 15 })}Most traded</h2>
-        <p class="card__sub">Top 20 tickers by estimated dollar volume. Hover a ticker for details; click it to filter.</p></div></div>
+        <p class="card__sub">Top 20 by estimated dollar volume. Select a ticker to see only its trades.</p></div></div>
       <div class="card__body--flush">${loading ? C.table({ columns: Array.from({ length: 8 }, () => ({ label: "" })), rows: [], loading: true }) : topTable(top, ctx)}</div>
     </section>`;
 }

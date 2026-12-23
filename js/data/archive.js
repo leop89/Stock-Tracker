@@ -4,8 +4,8 @@ import { makeTrade } from "./normalize.js";
 import { encodeFiling } from "./filings.js";
 import { isoToMs, sideOf, DAY_MS } from "../lib/format.js";
 
-/** 2 added filing links and first-seen times. */
-export const PACK_FORMAT = 2;
+/** 2 added filing links and first-seen times; 3 tells options apart from shares. */
+export const PACK_FORMAT = 3;
 
 /** Pack Trade[] into dictionaries + small arrays: about 5x smaller than plain objects. */
 export function packTrades(trades) {
@@ -15,7 +15,7 @@ export function packTrades(trades) {
   const rows = trades.map((t) => [
     t.date, t.filed,
     members.id(`${t.member}|${t.chamber}|${t.partyDirect}`, [t.member, t.chamber, t.partyDirect]),
-    tickers.id(t.ticker, [t.ticker, t.company, t.sector]),
+    tickers.id(`${t.ticker}|${t.option}`, [t.ticker, t.company, t.sector, ...(t.option ? [t.option] : [])]),
     types.id(t.type, t.type),
     Math.round(t.amount),
     some(filings, t.filing),
@@ -39,7 +39,7 @@ export function unpackTrades(json) {
     return {
       date, filed, delayDays: delay >= 0 && delay <= 3650 ? delay : null,
       member: members[m][0], chamber: members[m][1], partyDirect: members[m][2],
-      ticker: tickers[k][0], company: tickers[k][1], sector: tickers[k][2] || "",
+      ticker: tickers[k][0], company: tickers[k][1], sector: tickers[k][2] || "", option: tickers[k][3] || "",
       type: types[y], side: sides[y], amount,
       filing: filings[f] ?? "", added: seen[a] ?? ""
     };
@@ -57,6 +57,7 @@ export function normalizeOfficial(x) {
     chamber: x.chamber === "senate" ? "Senate" : "House",
     ticker: x.ticker,
     // PDF text runs on past the asset name: "Alphabet Inc. (GOOGL) [ST] Filing status…"
+    isOption: x.assetType === "option",
     company: String(x.assetDescription || "").replace(/\0/g, "").split(/\s*\[[A-Z]{2}\]|\s+\((?:[A-Z.]{1,6}|NYSE|NASDAQ|OTC)[^)]*\)/)[0].slice(0, 80),
     type: x.side,
     filing: encodeFiling(x.provenance?.sourceUrl),
@@ -113,7 +114,7 @@ export function fullerOf(a, b, memberKey) {
 export function dropRefiled(trades, memberKey) {
   const map = new Map();
   for (const t of trades) {
-    const k = [memberKey(t), t.ticker, t.date, t.type, t.amount].join("|");
+    const k = [memberKey(t), t.ticker, t.option, t.date, t.type, t.amount].join("|");
     if (!map.has(k)) map.set(k, new Map());
     const byDate = map.get(k);
     if (!byDate.has(t.filed)) byDate.set(t.filed, []);
@@ -132,9 +133,14 @@ export function dropRefiled(trades, memberKey) {
  */
 export function stampAdded(rows, previous, now) {
   if (!previous?.length) return rows;
-  const key = (t) => [t.member, t.ticker, t.date, t.type, Math.round(t.amount), t.filed].join("|");
+  const key = (t) => [t.member, t.ticker, t.option, t.date, t.type, Math.round(t.amount), t.filed].join("|");
   const known = new Map();
-  for (const t of previous) { const k = key(t); if (!known.has(k)) known.set(k, []); known.get(k).push(t.added); }
+  for (const p of previous) {
+    const t = makeTrade(p); // an older file may predate today's clean-up rules
+    const k = key(t);
+    if (!known.has(k)) known.set(k, []);
+    known.get(k).push(t.added);
+  }
   for (const t of rows) { const list = known.get(key(t)); t.added = list?.length ? list.pop() : now; }
   return rows;
 }

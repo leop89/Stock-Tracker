@@ -35,32 +35,39 @@ export function monthlyChart(data, { width = 760, height = 250 } = {}) {
   const maxBuy = Math.max(0, ...data.map((d) => d.buy));
   const maxSell = Math.max(0, ...data.map((d) => d.sell));
   const step = niceStep(Math.max(maxBuy, maxSell, 1), 2);
-  const topMax = Math.max(step, Math.ceil(maxBuy / step) * step);
-  const botMax = Math.max(step, Math.ceil(maxSell / step) * step);
+  // Grid lines sit on round numbers, but the scale stops just past the tallest bar.
+  const topMax = Math.max(maxBuy * 1.06, step / 2);
+  const botMax = Math.max(maxSell * 1.06, step / 2);
+  const axis = (v) => fmtMoney(v).replace(".0", "");
   const scale = ih / (topMax + botMax);
   const y0 = m.top + topMax * scale;
   const band = iw / data.length;
-  const bw = Math.max(3, Math.min(26, band * 0.62));
+  const bw = Math.max(1.5, Math.min(26, band * 0.68));
 
   let grid = "";
   for (let v = step; v <= topMax + 1e-9; v += step) {
     const y = y0 - v * scale;
-    grid += `<line x1="${m.left}" x2="${W - m.right}" y1="${y}" y2="${y}"/><text x="${m.left - 8}" y="${y + 3.5}" text-anchor="end">${fmtMoney(v)}</text>`;
+    grid += `<line x1="${m.left}" x2="${W - m.right}" y1="${y}" y2="${y}"/><text x="${m.left - 8}" y="${y + 3.5}" text-anchor="end">${axis(v)}</text>`;
   }
   for (let v = step; v <= botMax + 1e-9; v += step) {
     const y = y0 + v * scale;
-    grid += `<line x1="${m.left}" x2="${W - m.right}" y1="${y}" y2="${y}"/><text x="${m.left - 8}" y="${y + 3.5}" text-anchor="end">−${fmtMoney(v)}</text>`;
+    grid += `<line x1="${m.left}" x2="${W - m.right}" y1="${y}" y2="${y}"/><text x="${m.left - 8}" y="${y + 3.5}" text-anchor="end">−${axis(v)}</text>`;
   }
 
-  const every = Math.ceil(data.length / Math.max(2, Math.floor(iw / 70)));
+  // Long spans get a label each January ("2019"); short ones name the month.
+  const room = Math.max(2, Math.floor(iw / 58));
+  const byYear = data.length > 36;
+  const every = Math.ceil((byYear ? data.length / 12 : data.length) / room);
+  const labelAt = (d, i) => byYear
+    ? (d.ym.endsWith("-01") && (+data[data.length - 1].ym.slice(0, 4) - +d.ym.slice(0, 4)) % every === 0 ? d.ym.slice(0, 4) : "")
+    : ((data.length - 1 - i) % every === 0 ? fmtMonth(d.ym, { short: true }) : "");
   let cols = "";
   data.forEach((d, i) => {
     const cx = m.left + band * i + band / 2;
     const x = cx - bw / 2;
     cols += `<g class="col" data-i="${i}"><rect class="hit" x="${m.left + band * i}" y="${m.top}" width="${band}" height="${ih}"/>${bar(x, y0 - 1, bw, d.buy * scale - 1, true, "bar-buy")}${bar(x, y0 + 1, bw, d.sell * scale - 1, false, "bar-sell")}</g>`;
-    if ((data.length - 1 - i) % every === 0) { // count back from the newest month
-      cols += `<text x="${cx}" y="${H - 7}" text-anchor="middle">${fmtMonth(d.ym, { short: true })}</text>`;
-    }
+    const label = labelAt(d, i);
+    if (label) cols += `<text x="${Math.min(cx, W - 20)}" y="${H - 7}" text-anchor="middle">${label}</text>`;
   });
 
   return raw(`<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Monthly buy and sell volume, ${data.length} months">

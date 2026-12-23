@@ -1,23 +1,23 @@
 # Congressional Stock Tracker
 
-Every stock trade disclosed by members of the U.S. House and Senate, with **late filings**, **committee overlap** and **performance against the S&P 500**. A fast, accessible, dependency-free web app that runs anywhere you can host static files.
+Stock trades by members of the U.S. House and Senate since 2012, with **late filings**, **committee overlap** and **performance against the S&P 500**. Every trade links to its official filing. No framework, no build step, no tracking.
+
+[![CI](https://github.com/leop89/Stock-Tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/leop89/Stock-Tracker/actions/workflows/ci.yml) [![Refresh data](https://github.com/leop89/Stock-Tracker/actions/workflows/refresh-data.yml/badge.svg)](https://github.com/leop89/Stock-Tracker/actions/workflows/refresh-data.yml)
 
 **Live site:** https://leop89.github.io/Stock-Tracker/
 
-![Overview, dark theme](docs/screenshots/overview-dark.png)
+![Overview](docs/screenshots/overview.png)
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/profile-light.png" alt="Member profile drawer, light theme"></td>
-    <td><img src="docs/screenshots/performance-dark.png" alt="Performance leaderboard, dark theme"></td>
+    <td><img src="docs/screenshots/latest.png" alt="Latest: newly disclosed filings"></td>
+    <td><img src="docs/screenshots/profile.png" alt="Member profile"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/trades-dark.png" alt="Trades explorer"></td>
-    <td><img src="docs/screenshots/filters-light.png" alt="Date-range menu"></td>
+    <td><img src="docs/screenshots/performance.png" alt="Performance leaderboard"></td>
+    <td><img src="docs/screenshots/trades.png" alt="Trades explorer"></td>
   </tr>
 </table>
-
-> Screenshots show the built-in **sample data**, which uses fictional members. Live data replaces it automatically.
 
 ## Features
 
@@ -46,11 +46,11 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
  Browser ── loads only these files (same origin, no third parties)
 ```
 
-**Coverage.** `scripts/build-archive.mjs` lists every source and its cutoffs.
+**Coverage.** A plain-language version is on the [About page](https://leop89.github.io/Stock-Tracker/about.html). `scripts/build-archive.mjs` lists every source and its cutoffs.
 
 | Filed | Senate | House |
 |---|---|---|
-| 2012-2013 | Very few | Very few |
+| 2012-2013 | None | Very few |
 | 2014-2019 | Official filings | Partial: accurate rows, roughly half the trades |
 | 2020-Mar 2022 | Official filings | House Stock Watcher copy |
 | Apr 2022 on | Official filings, plus Capitol Trades for the members and years it covers | Same |
@@ -65,7 +65,8 @@ The browser and the job share the same normalizers (`js/data/normalize.js`, `js/
 - *Late* means disclosed more than 45 days after the trade (the STOCK Act limit).
 - *Committee overlap* fires when a ticker's industry falls in an area one of the member's **current** committees oversees. It's a heuristic lead, not evidence of wrongdoing.
 - *Size score* is a z-score of log(amount) across all filings. Logs are used because disclosed amounts are bucketed and heavy-tailed.
-- *Performance* runs from the trade date's close to the latest close, compared with SPY over the same period. Members are ranked by their median buy (10 or more priced), because averages are swamped by a few huge winners. For sales, the edge is SPY minus the stock.
+- *Options* are labelled as calls or puts and left out of performance and consensus buys: a put is a bet against the stock.
+- *Performance* runs from the trade date's close to the latest close, compared with SPY over the same period. Members are ranked by their median buy (10 or more priced, in at least 5 stocks), because averages are swamped by a few huge winners. For sales, the edge is SPY minus the stock.
 
 ## Architecture
 
@@ -110,7 +111,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 48 unit tests (`npm test`) run in CI on every push.
+- 51 unit tests (`npm test`) and 8 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) shows zero violations across overview, latest, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

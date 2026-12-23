@@ -143,7 +143,7 @@ export function consensusBuys(rows, anchorISO, windowDays = RULES.consensusWindo
   const from = addDays(anchorISO, -windowDays);
   const map = new Map();
   for (const r of rows) {
-    if (r.side !== 1 || r.date < from || r.date > anchorISO) continue;
+    if (r.side !== 1 || r.option || r.date < from || r.date > anchorISO) continue;
     let c = map.get(r.ticker);
     if (!c) map.set(r.ticker, (c = { ticker: r.ticker, company: r.company, members: new Map(), volume: 0, last: "" }));
     c.members.set(r.member, r.party);
@@ -220,7 +220,7 @@ function closeAt(hist, day) {
  * (a sale "wins" if the stock lagged afterwards).
  */
 export function tradePerformance(trade, hist, bench) {
-  if (!hist || !bench) return null;
+  if (!hist || !bench || trade.option) return null; // an option doesn't move like its stock
   const p0 = closeOnOrAfter(hist, trade.date);
   if (p0 !== null && p0 < MIN_PRICE) return null; // corrupt quote
   const b0 = closeOnOrAfter(bench, trade.date);
@@ -236,7 +236,7 @@ export const median = (a) => { const s = a.slice().sort((x, y) => x - y); const 
  * Rank members by their TYPICAL (median) buy against the benchmark. Not the average:
  * one early NVIDIA purchase (+18,000%) would outweigh hundreds of ordinary trades.
  */
-export function buildLeaderboard(entries, minBuys = RULES.leaderboardMinBuys) {
+export function buildLeaderboard(entries, minBuys = RULES.leaderboardMinBuys, minStocks = RULES.leaderboardMinStocks) {
   const byMember = new Map();
   for (const { row, perf } of entries) {
     if (!perf) continue;
@@ -246,7 +246,7 @@ export function buildLeaderboard(entries, minBuys = RULES.leaderboardMinBuys) {
     if (perf.edge > 0) m.wins++;
   }
   return [...byMember.values()]
-    .filter((m) => m.rets.length >= minBuys)
+    .filter((m) => m.rets.length >= minBuys && m.tickers.size >= minStocks)
     .map((m) => ({
       member: m.member, party: m.party, chamber: m.chamber, n: m.rets.length, stocks: m.tickers.size,
       ret: median(m.rets), bench: median(m.benches), excess: median(m.edges), beatRate: m.wins / m.rets.length

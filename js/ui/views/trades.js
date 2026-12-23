@@ -13,7 +13,7 @@ export function renderTrades({ page, total, pageCount, trades, watchlist, perfFo
     { key: "date", label: "Traded", render: (r) => html`<span class="cell-row">${fmtDate(r.date)}${isNew(r) ? html`<span class="flag flag--new" title="Added since your last visit">New</span>` : ""}</span>` },
     { key: "filed", label: "Disclosed", title: "When it became public, and how long that took. The STOCK Act limit is 45 days.", render: (r) => html`<span class="cell-row">${C.disclosed(r)}${C.filingLink(r)}</span>` },
     { key: "member", label: "Member", render: (r) => html`<span class="cell-stack"><span class="cell-row">${C.member(r.member)}${C.party(r.party)}</span><small>${r.chamber}</small></span>` },
-    { key: "ticker", label: "Ticker", render: (r) => html`<span class="cell-row">${C.star(r.ticker, watchlist.has(r.ticker))}${C.ticker(r.ticker)}${C.overlap(r)}</span>` },
+    { key: "ticker", label: "Ticker", render: (r) => html`<span class="cell-row">${C.star(r.ticker, watchlist.has(r.ticker))}${C.ticker(r.ticker)}${C.option(r)}${C.overlap(r)}</span>` },
     { key: "company", label: "Asset", render: (r) => html`<span class="asset" title="${r.company}">${r.company || "—"}</span>` },
     { key: "type", label: "Type", render: (r) => C.side(r.type) },
     { key: "amount", label: "Amount", num: true, title: "Midpoint of the disclosed range", render: (r) => fmtMoney(r.amount) },
@@ -36,7 +36,7 @@ export function renderTrades({ page, total, pageCount, trades, watchlist, perfFo
       </div>
     </div>
     ${C.table({
-      columns, rows: page.rows, sort, sortAction: "sort-trades", loading, caption: "Disclosed trades",
+      columns, rows: page.rows, sort, sortAction: "sort-trades", loading, caption: "Disclosed trades", layout: "cards",
       rowClass: (r) => (r.z >= RULES.outlierZ ? "is-outlier" : ""),
       emptyState: C.empty({ title: "No trades match", text: "Loosen the filters above, or clear the search." })
     })}

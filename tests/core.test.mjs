@@ -183,7 +183,8 @@ describe("performance", () => {
   });
   test("leaderboard ranks by the typical buy, so one huge winner can't carry it", () => {
     const e = (member, edges) => edges.map((edge) => ({ row: { member, party: "D", chamber: "House" }, perf: { ret: 0.1 + edge, bench: 0.1, edge } }));
-    const lb = buildLeaderboard([...e("Steady", [0.1, 0.2, -0.1]), ...e("Lucky", [180, -0.2, -0.3]), ...e("Few", [0.5])], 3);
+    const lb = buildLeaderboard([...e("Steady", [0.1, 0.2, -0.1]), ...e("Lucky", [180, -0.2, -0.3]), ...e("Few", [0.5])], 3, 1);
+    assert.equal(buildLeaderboard(e("One stock", [1, 1, 1]), 3, 2).length, 0);
     assert.deepEqual(lb.map((r) => [r.member, r.rank]), [["Steady", 1], ["Lucky", 2]]);
     assert.ok(Math.abs(lb[0].beatRate - 2 / 3) < 1e-9);
   });
@@ -256,7 +257,7 @@ describe("archive", () => {
   const raw = (docId, over = {}) => ({ docId, chamber: "house", member: { name: "Hon. Jane Doe", party: "Democrat" }, filedAt: "2024-02-01", transactedAt: "2024-01-10", ticker: "GOOGL", assetDescription: "Alphabet Inc. - Class A Common Stock (GOOGL) [ST] F\0\0 S: New", side: "buy", amountRange: { min: 1001, max: 15000 }, ...over });
   test("official rows normalize, and pack/unpack round-trips", () => {
     const t = normalizeOfficial(raw("1"));
-    assert.deepEqual([t.member, t.company, t.partyDirect, t.delayDays], ["Jane Doe", "Alphabet Inc. - Class A Common Stock", "D", 22]);
+    assert.deepEqual([t.member, t.company, t.partyDirect, t.delayDays], ["Jane Doe", "Alphabet Inc.", "D", 22]);
     assert.deepEqual(unpackTrades(JSON.parse(JSON.stringify(packTrades([t])))), [{ ...t, amount: Math.round(t.amount) }]);
   });
   test("amendments correct the amount but keep the original filing date; repeats inside one filing survive", () => {
@@ -274,6 +275,28 @@ describe("archive", () => {
     assert.deepEqual(once.map((x) => [x.filed, x.delayDays]), [["2024-02-01", 27]]);
   });
   test("renamed tickers merge", () => { assert.equal(normalizeOfficial(raw("1", { ticker: "FB" })).ticker, "META"); });
+});
+
+describe("assets", () => {
+  test("options are told apart from shares", () => {
+    const id = (t, c, o) => { const a = identifyAsset(t, c, o); return [a.ticker, a.company, a.option]; };
+    assert.deepEqual(id("MSFT US 01.17.25 C165", "Microsoft Corp"), ["MSFT", "Microsoft Corp", "Call $165 expires Jan 17, 2025"]);
+    assert.deepEqual(id("SPY160219P00180000", "SPY Feb 2016 put 180.000")[2], "Put $180 expires Feb 19, 2016");
+    assert.deepEqual(id("ARKK", "Ark Innovation ETF Option Type: Put Strike price: $45.00 Expires: 09/20/2024"), ["ARKK", "Ark Innovation ETF", "Put $45 expires Sep 20, 2024"]);
+    assert.deepEqual(id("MSFT", "Microsoft Corporation - Call Options $145 strike Expire 09/16/2022"), ["MSFT", "Microsoft Corporation", "Call $145 expires Sep 16, 2022"]);
+    assert.equal(id("INTC", "Intel Corporation", true)[2], "Option");
+    for (const c of ["OPTION CARE HEALTH INC", "Global X NASDAQ-100 Covered Call ETF", "YIELDMAX SMCI OPTION INCOME STRATEGY ETF"]) assert.equal(id("X", c)[2], "", c);
+  });
+  test("tickers and names are tidied; things that aren't stocks are dropped", () => {
+    assert.deepEqual(["BRK/B", "BRK-B", "FB", "-- RTX", "JNJ KVUE", "BTC-USD", "RILA", "8376923Z", "--"].map((t) => identifyAsset(t, "").ticker), ["BRK.B", "BRK.B", "META", "RTX", "JNJ", "$BTC", "--", "--", "--"]);
+    assert.deepEqual(["GE VERNOVA INC", "CORE & MAIN INC", "MPLX LP", "iShares Trust", "Exxon Mobil Corporation Common Stock"].map(tidyCompany), ["GE Vernova Inc", "Core & Main Inc", "MPLX LP", "iShares Trust", "Exxon Mobil Corporation"]);
+  });
+  test("an option is never scored as if it were the stock", () => {
+    const h = { t: [19724, 19800], c: [100, 200] };
+    const t = { date: "2024-01-02", side: 1 };
+    assert.ok(tradePerformance(t, h, h));
+    assert.equal(tradePerformance({ ...t, option: "Put $45" }, h, h), null);
+  });
 });
 
 describe("price bundle", () => {
@@ -324,6 +347,8 @@ describe("index.html", () => {
 import { encodeFiling, filingUrl } from "../js/data/filings.js";
 import { stampAdded } from "../js/data/archive.js";
 import { groupDisclosures, buildFeeds, memberFeed, tickerFeed, feedTickers, opml } from "../js/core/feeds.js";
+
+import { identifyAsset, tidyCompany } from "../js/data/assets.js";
 
 describe("filing links", () => {
   test("round-trip official URLs and refuse everything else", () => {

@@ -1,5 +1,6 @@
 // Turn each source's raw rows into one record shape. Pure; shared by the browser and
 // the scheduled data job (scripts/build-data.mjs).
+import { identifyAsset } from "./assets.js";
 import { encodeFiling } from "./filings.js";
 import { toISODate, daysBetween, sideOf } from "../lib/format.js";
 
@@ -12,6 +13,7 @@ import { toISODate, daysBetween, sideOf } from "../lib/format.js";
  * @property {"House"|"Senate"|"N/A"} chamber
  * @property {string} ticker
  * @property {string} company
+ * @property {string} option      contract if this was an option ("Put $45 expires Sep 20, 2024"), "" for shares
  * @property {string} type        lower-case transaction type ("buy", "sale (partial)", …)
  * @property {1|-1|0} side     buy, sell, other (derived from type)
  * @property {number} amount      USD, midpoint of the disclosed range
@@ -26,14 +28,6 @@ export function cleanName(name) {
   return String(name).replace(/\b(Hon\.|Rep\.|Sen\.|Dr\.|Mr\.|Mrs\.|Ms\.)\s*/gi, "").replace(/\s+/g, " ").trim();
 }
 
-// Same company, new symbol: keep its history together (and priceable).
-const RENAMED = { FB: "META", SQ: "XYZ", ANTM: "ELV", BLL: "BALL", UTX: "RTX", CTL: "LUMN", WLTW: "WTW", PKI: "RVTY", ABC: "COR" };
-
-function cleanTicker(t) {
-  const s = String(t ?? "").split(":")[0].toUpperCase().trim().replace("/", "."); // BRK/B → BRK.B
-  return s && s !== "--" && s !== "N.A" ? RENAMED[s] ?? s : "--";
-}
-
 /** @returns {Trade} */
 export function makeTrade(f) {
   const date = toISODate(f.date);
@@ -41,14 +35,16 @@ export function makeTrade(f) {
   let delayDays = typeof f.delayDays === "number" ? f.delayDays : null;
   if (delayDays === null && date && filed) delayDays = daysBetween(date, filed);
   if (delayDays !== null && (delayDays < 0 || delayDays > 3650)) delayDays = null;
+  const asset = identifyAsset(f.ticker, f.company, f.isOption);
   return {
     date,
     filed,
     delayDays,
     member: cleanName(f.member) || "Unknown",
     chamber: f.chamber === "House" || f.chamber === "Senate" ? f.chamber : "N/A",
-    ticker: cleanTicker(f.ticker),
-    company: String(f.company || "").trim(),
+    ticker: asset.ticker,
+    company: asset.company,
+    option: f.option || asset.option,
     type: String(f.type || "").toLowerCase().trim(),
     side: sideOf(String(f.type || "").toLowerCase()),
     amount: typeof f.amount === "number" && f.amount > 0 ? f.amount : 0,

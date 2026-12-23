@@ -136,7 +136,6 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 
 **Still open**
 - `data/` is committed daily, so the repository grows by roughly half a megabyte a day. Fine for years, but the history will eventually need trimming.
-- The UI checks in CI are syntax-only; the browser tests are run by hand.
 
 ---
 
@@ -148,3 +147,19 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - **Trades table.** Disclosure date replaces a bare day count, and chamber moved under the member's name to make room.
 
 **Limits:** feeds update once a day, and there are no built-in emails or phone notifications, because those need a server that stores people's addresses.
+
+---
+
+# v2.3: finishing pass
+
+**Wrong results, fixed**
+- About 900 option trades were scored as if they were shares, so buying a put (a bet against a stock) counted as buying it. Options are now labelled and left out of performance and consensus buys.
+- A Prudential annuity was listed as the fifth most-traded stock, and priced as an unrelated fund with the same symbol. Annuities and private notes are now dropped.
+- A member with 63 buys of a single stock ranked as "most consistent". Ranking now needs at least 5 different stocks.
+- The same company could appear under two symbols (BRK.B and BRK-B).
+
+**Finish**
+- Phones: tables become cards or drop minor columns instead of running off the screen, filters take one row, and the header no longer covers the page title.
+- An About page covers sources, coverage, definitions and limits in plain language.
+- Link previews, app icons, page titles, a 404 page and a sitemap.
+- Browser tests run in CI.

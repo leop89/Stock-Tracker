@@ -51,11 +51,13 @@ export function feedTickers(rows) {
 /* ---------- Atom ---------- */
 const xml = (s) => String(s ?? "").replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+const optionWord = (t) => `${/^(Call|Put)/.test(t.option) ? `${t.option.split(" ")[0].toLowerCase()} ` : ""}options`;
+
 export function disclosureTitle(g) {
   if (g.rows.length === 1) {
     const [t] = g.rows;
     const verb = { 1: "bought", "-1": "sold" }[t.side] ?? "traded";
-    return `${g.member} ${verb} ${t.ticker} (about ${fmtMoney(t.amount)})`;
+    return `${g.member} ${verb} ${t.ticker}${t.option ? ` ${optionWord(t)}` : ""} (about ${fmtMoney(t.amount)})`;
   }
   return `${g.member} disclosed ${plural(g.rows.length, "trade")}: ${plural(g.buys, "buy")}, ${plural(g.sells, "sell")}`;
 }
@@ -67,7 +69,7 @@ export function disclosureTitle(g) {
 export function atomFeed({ title, path, site, groups }) {
   const stamp = (g) => g.added || `${g.filed}T12:00:00.000Z`;
   const entries = groups.map((g) => {
-    const lines = g.rows.slice(0, ENTRY_TRADES).map((t) => `<li>${xml(sideLabel(t.type))} <b>${xml(t.ticker)}</b> ${xml(t.company)}: about ${fmtMoney(t.amount)}, traded ${fmtDate(t.date)}${t.late ? ` (disclosed late, after ${t.delayDays} days)` : ""}</li>`);
+    const lines = g.rows.slice(0, ENTRY_TRADES).map((t) => `<li>${xml(sideLabel(t.type))} <b>${xml(t.ticker)}</b> ${xml(t.company)}${t.option ? ` (${xml(t.option)})` : ""}: about ${fmtMoney(t.amount)}, traded ${fmtDate(t.date)}${t.late ? ` (disclosed late, after ${t.delayDays} days)` : ""}</li>`);
     if (g.rows.length > ENTRY_TRADES) lines.push(`<li>and ${g.rows.length - ENTRY_TRADES} more</li>`);
     const official = filingUrl(g.filing);
     const page = `${site}#tab=latest&member=${encodeURIComponent(g.member)}`;

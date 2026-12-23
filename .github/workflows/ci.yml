@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["data/**"]
+    paths-ignore: ["data/**", "feeds/**"]
   pull_request: {}
 
 jobs:
@@ -22,3 +22,18 @@ jobs:
           for f in $(git ls-files 'js/*.js' 'scripts/*.mjs'); do
             node --input-type=module --check < "$f" || { echo "::error file=$f::syntax error"; exit 1; }
           done
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.66.1
+          npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run test:browser

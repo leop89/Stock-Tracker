@@ -1,6 +1,6 @@
 // All tunable numbers and endpoints in one place.
 
-export const APP_VERSION = "2.2.0";
+export const APP_VERSION = "2.3.0";
 
 export const SITE_URL = "https://leop89.github.io/Stock-Tracker/";
 
@@ -34,6 +34,8 @@ export const RULES = {
   /** Committee data is current-only, so older trades aren't matched against it. */
   overlapMaxAgeDays: 730,
   leaderboardMinBuys: 10,
+  /** Sixty buys of one lucky stock isn't a track record. */
+  leaderboardMinStocks: 5,
   benchmark: "SPY"
 };
 
@@ -41,6 +43,7 @@ export const UI = {
   tradesPageSize: 25,
   latestPageSize: 15,
   latestPreviewRows: 5,
+  leaderboardRows: 25,
   profileTradeRows: 40,
   chartMinMonths: 12,
   chartMaxMonths: 180,

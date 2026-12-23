@@ -50,6 +50,10 @@ export function filed(row) {
   return html`<span class="delay" title="${title}">${plural(row.delayDays, "day")}</span>`;
 }
 
+/** Marks an option contract, which is a different bet from owning the shares. */
+export const option = (row) =>
+  row.option ? html`<span class="flag flag--option" title="Option contract: ${row.option}. Not included in performance.">${row.option.split(" ")[0]}</span>` : "";
+
 export function overlap(row) {
   if (!row.overlap?.length) return "";
   const title = row.overlap.map((o) => `${o.name}: ${o.areas.map((a) => AREA_LABELS[a]).join(", ")}`).join("\n");
@@ -59,7 +63,7 @@ export function overlap(row) {
 export function perf(p, type) {
   if (!isBuy(type) && !isSell(type)) return html`<span class="is-muted">—</span>`;
   if (p === undefined) return html`<span class="skel" style="width:58px;height:12px;margin-left:auto"></span>`;
-  if (p === null) return html`<span class="is-muted" title="No price history for this ticker">n/a</span>`;
+  if (p === null) return html`<span class="is-muted" title="Not scored: options, and stocks with no price history">n/a</span>`;
   return html`<span class="perf" title="Stock ${fmtPct(p.ret)} since they ${isSell(type) ? "sold" : "bought"}; S&P 500 ${fmtPct(p.bench)} over the same period">
     <span class="${signClass(p.ret)}">${fmtPct(p.ret)}</span>
     <small class="${signClass(p.edge)}">${fmtPts(p.edge)} vs S&P</small>
@@ -96,20 +100,20 @@ export function skeletonRows(cols, rows = 8) {
  * columns: [{key, label, num?, sortable?, render(row), className?}]
  * sort: {key, dir}; sortAction: data-action used on header buttons.
  */
-export function table({ columns, rows, sort, sortAction, caption, rowClass = () => "", emptyState = null, loading = false }) {
+export function table({ columns, rows, sort, sortAction, caption, rowClass = () => "", emptyState = null, loading = false, layout = "" }) {
   const head = columns.map((c) => {
     const sorted = sort && sort.key === c.key;
     const ariaSort = sorted ? (sort.dir === 1 ? "ascending" : "descending") : null;
     const inner = c.sortable === false || !sortAction
       ? c.label
       : html`<button type="button" class="th-btn" data-action="${sortAction}" data-key="${c.key}">${c.label}${icon(sorted ? (sort.dir === 1 ? "arrowUp" : "arrowDown") : "sort", { size: 12 })}</button>`;
-    return html`<th scope="col" class="${c.num ? "num" : ""} ${c.thClass ?? ""}" ${ariaSort ? raw(`aria-sort="${ariaSort}"`) : ""} ${c.title ? raw(`title="${c.title.replace(/"/g, "&quot;")}"`) : ""}>${inner}</th>`;
+    return html`<th scope="col" role="columnheader" class="${c.key ? `col-${c.key}` : ""} ${c.num ? "num" : ""}" ${ariaSort ? raw(`aria-sort="${ariaSort}"`) : ""} ${c.title ? raw(`title="${c.title.replace(/"/g, "&quot;")}"`) : ""}>${inner}</th>`;
   });
   let body;
   if (loading) body = skeletonRows(columns.length);
   else if (!rows.length) body = html`<tr><td colspan="${columns.length}">${emptyState ?? empty({ title: "Nothing matches these filters" })}</td></tr>`;
-  else body = rows.map((r) => html`<tr class="${rowClass(r)}">${columns.map((c) => html`<td class="${c.num ? "num" : ""} ${c.className ?? ""}">${c.render(r)}</td>`)}</tr>`);
-  return html`<div class="table-wrap"><table class="data">${caption ? html`<caption class="sr-only">${caption}</caption>` : ""}<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  else body = rows.map((r) => html`<tr role="row" class="${rowClass(r)}">${columns.map((c) => html`<td role="cell" class="${c.key ? `col-${c.key}` : ""} ${c.num ? "num" : ""}">${c.render(r)}</td>`)}</tr>`);
+  return html`<div class="table-wrap ${layout ? `table-wrap--${layout}` : ""}"><table class="data ${layout && rows.length ? `data--${layout}` : ""}" role="table">${caption ? html`<caption class="sr-only">${caption}</caption>` : ""}<thead role="rowgroup"><tr role="row">${head}</tr></thead><tbody role="rowgroup">${body}</tbody></table></div>`;
 }
 
 export function initials(name) {

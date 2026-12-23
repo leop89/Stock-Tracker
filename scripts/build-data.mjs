@@ -137,7 +137,7 @@ async function buildPrices(trades) {
   const datesOf = new Map([[RULES.benchmark, new Set()]]);
   let earliest = today;
   for (const t of trades) {
-    if (!(isBuy(t.type) || isSell(t.type)) || !/^[A-Z][A-Z.\-]*$/.test(t.ticker)) continue; // skip placeholder IDs like 3733Z
+    if (t.option || !(isBuy(t.type) || isSell(t.type)) || !/^[A-Z][A-Z.\-]*$/.test(t.ticker)) continue; // skip placeholder IDs like 3733Z
     if (!datesOf.has(t.ticker)) datesOf.set(t.ticker, new Set());
     datesOf.get(t.ticker).add(t.date);
     if (t.date < earliest) earliest = t.date;

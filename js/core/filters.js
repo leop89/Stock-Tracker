@@ -18,6 +18,7 @@ export const RANGE_PRESETS = [
   { id: "30d", label: "Last 30 days", days: 30 },
   { id: "90d", label: "Last 90 days", days: 90 },
   { id: "1y", label: "Last 12 months", days: 365 },
+  { id: "3y", label: "Last 3 years", days: 1096 },
   { id: "ytd", label: "Year to date" },
   { id: "all", label: "All time" }
 ];
@@ -93,7 +94,7 @@ export function decodeState(hash) {
     ticker: (p.get("ticker") || "").toUpperCase().replace(/[^A-Z0-9.\-]/g, "").slice(0, 10),
     chamber: pick("chamber", ["all", "house", "senate"], "all"),
     party: pick("party", ["all", "D", "R", "I"], "all"),
-    range: pick("range", ["all", "30d", "90d", "1y", "ytd", "custom"], "all"),
+    range: pick("range", ["all", "30d", "90d", "1y", "3y", "ytd", "custom"], "all"),
     from: ISO.test(p.get("from") || "") ? p.get("from") : "",
     to: ISO.test(p.get("to") || "") ? p.get("to") : "",
     watch: p.get("watch") === "1",

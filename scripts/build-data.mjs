@@ -10,27 +10,30 @@
 //
 // Reuses the browser's own normalizers so the snapshot and the live path can't drift.
 
-import { mkdir, readFile, writeFile, readdir, unlink } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeTrade, normalizeCapitolTrades } from "../js/data/normalize.js";
 import { compactRoster } from "../js/data/roster.js";
-import { parseYahooChart } from "../js/data/prices.js";
-import { ENDPOINTS, RULES } from "../js/config.js";
-import { isBuy, isSell, isoToMs, DAY_MS } from "../js/lib/format.js";
+import { parseYahooChart, thinHistory, yahooSymbol } from "../js/data/prices.js";
+import { unpackTrades } from "../js/data/archive.js";
+import { ENDPOINTS, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
+import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
+import { buildArchive } from "./build-archive.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
-const PRICES = join(DATA, "prices");
 const args = new Set(process.argv.slice(2));
 
 const CONFIG = {
-  tradePages: 40,          // × 100 rows
-  minTradesToPublish: 50,  // refuse to overwrite a good snapshot with a near-empty one
-  priceTickers: 1200,      // safety cap; normally every traded ticker fits
-  priceLeadDays: 45,       // history kept before a ticker's first trade (and minimum length)
-  requestGapMs: 350
+  tradePagesMax: 400,        // × 100 rows; stops early once past ARCHIVE_CUTOFF
+  minTradesToPublish: 50,    // refuse to overwrite a good snapshot with a near-empty one
+  requestGapMs: 300,
+  priceConcurrency: 4,
+  priceActiveDays: 400,      // tickers traded this recently are repriced daily
+  priceStaleDays: 7,         // the rest are repriced about weekly
+  priceStalePerRun: 600,
+  priceRetryMissingDays: 30  // delisted symbols are only retried monthly
 };
 
 const UA = "Mozilla/5.0 (compatible; congressional-stock-tracker/2.0; +https://github.com/leop89/Stock-Tracker)";
@@ -70,69 +73,109 @@ async function readJSON(path) {
 /* ---------- Trades ---------- */
 async function buildTrades() {
   const raw = [];
-  for (let page = 1; page <= CONFIG.tradePages; page++) {
+  const stopBefore = addDays(ARCHIVE_CUTOFF, -10);
+  let reachedCutoff = false;
+  for (let page = 1; page <= CONFIG.tradePagesMax; page++) {
     const json = await getJSON(`${ENDPOINTS.capitolTrades}?page=${page}&pageSize=100`);
     const rows = json?.data ?? [];
     raw.push(...rows);
     const total = json?.meta?.paging?.totalPages;
-    if (!rows.length || (total && page >= total)) break;
+    // Pages run newest-published first.
+    if (rows.length && rows.every((r) => toISODate(r.pubDate) && toISODate(r.pubDate) < stopBefore)) { reachedCutoff = true; break; }
+    if (!rows.length || (total && page >= total)) { reachedCutoff = true; break; }
     await sleep(CONFIG.requestGapMs);
   }
-  const rows = normalizeCapitolTrades(raw);
+  const rows = normalizeCapitolTrades(raw).filter((t) => (t.filed || t.date) >= ARCHIVE_CUTOFF && (!t.filed || t.date <= t.filed));
   if (rows.length < CONFIG.minTradesToPublish) throw new Error(`only ${rows.length} usable trades`);
-  // Drop fields the client recomputes; keep the file small and stable.
-  const slim = rows.map(({ date, filed, delayDays, member, chamber, ticker, company, type, amount, partyDirect, sector }) =>
-    ({ date, filed, delayDays, member, chamber, ticker, company, type, amount, partyDirect, sector }));
-  await writeJSON(join(DATA, "trades.json"), { generatedAt: new Date().toISOString(), source: "capitoltrades.com", count: slim.length, rows: slim });
-  return slim;
+  if (!reachedCutoff) throw new Error("ran out of pages before the archive cutoff");
+  const prev = await readJSON(join(DATA, "trades.json"));
+  if (prev?.cutoff === ARCHIVE_CUTOFF && rows.length < prev.count * 0.8) throw new Error(`${rows.length} trades, down from ${prev.count}`);
+  await writeJSON(join(DATA, "trades.json"), { generatedAt: new Date().toISOString(), source: "capitoltrades.com", cutoff: ARCHIVE_CUTOFF, count: rows.length, rows });
+  return rows;
+}
+
+/* ---------- Archive (built once; retried until the early House source loads) ---------- */
+async function ensureArchive() {
+  const path = join(DATA, "archive.json");
+  const have = await readJSON(path);
+  if (have?.cutoff === ARCHIVE_CUTOFF && have.earlyHouse > 0 && !args.has("--rebuild-archive")) return { count: have.rows.length, earlyHouse: have.earlyHouse };
+  const next = await buildArchive(log);
+  if (have?.cutoff !== ARCHIVE_CUTOFF || next.rows.length >= have.rows.length) await writeJSON(path, next);
+  return { count: next.rows.length, earlyHouse: next.earlyHouse };
 }
 
 /* ---------- Roster ---------- */
 async function buildRoster() {
   const base = ENDPOINTS.rosterBases[0];
-  const [legislators, committees, membership] = await Promise.all(
-    ["legislators-current.json", "committees-current.json", "committee-membership-current.json"].map((f) => getJSON(base + f))
+  const [legislators, committees, membership, historical] = await Promise.all(
+    ["legislators-current.json", "committees-current.json", "committee-membership-current.json", "legislators-historical.json"].map((f) => getJSON(base + f))
   );
-  const roster = compactRoster(legislators, committees, membership);
+  const roster = compactRoster(legislators, committees, membership, historical);
   if (roster.legs.length < 400) throw new Error(`roster looks incomplete (${roster.legs.length})`);
   await writeJSON(join(DATA, "roster.json"), { ...roster, generatedAt: new Date().toISOString(), source: "unitedstates/congress-legislators" });
   return roster;
 }
 
-/* ---------- Prices ---------- */
+/* ---------- Prices ----------
+   data/prices.json: { asOf, tickers: { T: {f, t, c} }, missing: { T: lastTried } }
+   t = UTC day numbers, c = adjusted closes; only sessions that trades need, plus the
+   last month (the benchmark keeps every session). f = day fetched. */
 async function buildPrices(trades) {
-  const counts = new Map();
-  const first = new Map();
+  const path = join(DATA, "prices.json");
+  const prev = (await readJSON(path)) ?? {};
+  const today = new Date().toISOString().slice(0, 10);
+  const datesOf = new Map([[RULES.benchmark, new Set()]]);
+  let earliest = today;
   for (const t of trades) {
     if (!(isBuy(t.type) || isSell(t.type)) || !/^[A-Z][A-Z.\-]*$/.test(t.ticker)) continue; // skip placeholder IDs like 3733Z
-    counts.set(t.ticker, (counts.get(t.ticker) ?? 0) + 1);
-    for (const k of [t.ticker, RULES.benchmark]) if (!first.has(k) || t.date < first.get(k)) first.set(k, t.date);
+    if (!datesOf.has(t.ticker)) datesOf.set(t.ticker, new Set());
+    datesOf.get(t.ticker).add(t.date);
+    if (t.date < earliest) earliest = t.date;
   }
-  const tickers = [RULES.benchmark, ...[...counts.keys()].filter((t) => t !== RULES.benchmark).sort((a, b) => counts.get(b) - counts.get(a)).slice(0, CONFIG.priceTickers)];
+  const tickers = {}, missing = {};
+  for (const t of datesOf.keys()) {
+    if (prev.tickers?.[t]) tickers[t] = prev.tickers[t];
+    if (prev.missing?.[t]) missing[t] = prev.missing[t];
+  }
+  const lastTrade = (t) => [...datesOf.get(t)].reduce((a, b) => (b > a ? b : a), "");
+  const activeFrom = addDays(today, -CONFIG.priceActiveDays);
+  const must = [], stale = [];
+  for (const t of datesOf.keys()) {
+    if (t === RULES.benchmark) { must.unshift(t); continue; }
+    if (missing[t] && missing[t] > addDays(today, -CONFIG.priceRetryMissingDays)) continue;
+    if (!tickers[t] || lastTrade(t) >= activeFrom) must.push(t);
+    else if (tickers[t].f <= addDays(today, -CONFIG.priceStaleDays)) stale.push(t);
+  }
+  stale.sort((a, b) => (tickers[a].f < tickers[b].f ? -1 : 1));
+  const queue = [...must, ...stale.slice(0, CONFIG.priceStalePerRun)];
+  log(`prices: fetching ${queue.length} of ${datesOf.size} tickers`);
+
+  let ok = 0, throttled = 0;
   const period2 = Math.floor(Date.now() / 1000);
-  let ok = 0;
-  for (const ticker of tickers) {
-    const symbol = ticker.replace(/\./g, "-");
-    // Only as much history as the trades need: keeps files small and the repo lean.
-    const period1 = Math.floor((Math.min(isoToMs(first.get(ticker)), Date.now()) - CONFIG.priceLeadDays * DAY_MS) / 1000);
-    try {
-      const json = await getJSON(`${ENDPOINTS.yahooChart}${encodeURIComponent(symbol)}?period1=${period1}&period2=${period2}&interval=1d&events=div%2Csplit`, { retries: 1 });
-      const hist = parseYahooChart(json);
-      if (!hist) throw new Error("no data");
-      await writeJSON(join(PRICES, `${ticker}.json`), { t: hist.t, c: hist.c.map((v) => +v.toPrecision(6)) });
-      ok++;
-    } catch (err) {
-      log(`  price ${ticker}: ${err.message}`);
+  const worker = async () => {
+    while (queue.length && throttled < 8) {
+      const t = queue.shift();
+      const dates = [...datesOf.get(t)];
+      const first = t === RULES.benchmark ? earliest : dates.reduce((a, b) => (b < a ? b : a));
+      const period1 = Math.floor((isoToMs(first) - 5 * DAY_MS) / 1000);
+      try {
+        const hist = parseYahooChart(await getJSON(`${ENDPOINTS.yahooChart}${encodeURIComponent(yahooSymbol(t))}?period1=${period1}&period2=${Math.max(period2, period1 + 60 * 86400)}&interval=1d&events=div%2Csplit`, { retries: 2 }));
+        throttled = 0;
+        if (!hist) { delete tickers[t]; missing[t] = today; continue; }
+        tickers[t] = { f: today, ...thinHistory(hist, dates, t === RULES.benchmark ? Infinity : 22) };
+        delete missing[t];
+        ok++;
+      } catch (err) {
+        if (err.fatal) { throttled = 0; missing[t] = today; if (/404/.test(err.message)) delete tickers[t]; } else { throttled++; log(`  price ${t}: ${err.message}`); }
+      }
+      await sleep(CONFIG.requestGapMs);
     }
-    await sleep(CONFIG.requestGapMs);
-  }
-  // Remove snapshots for tickers that dropped out of the list (keeps the repo lean)
-  const keep = new Set(["index.json", ...tickers.map((t) => `${t}.json`)]);
-  if (existsSync(PRICES)) for (const f of await readdir(PRICES)) if (f.endsWith(".json") && !keep.has(f)) await unlink(join(PRICES, f));
-  if (!ok) throw new Error("no price histories fetched");
-  const available = (await readdir(PRICES)).filter((f) => f !== "index.json").map((f) => f.slice(0, -5)).sort();
-  await writeJSON(join(PRICES, "index.json"), { generatedAt: new Date().toISOString(), tickers: available });
-  return { requested: tickers.length, fetched: ok };
+  };
+  await Promise.all(Array.from({ length: CONFIG.priceConcurrency }, worker));
+  if (throttled >= 8) log("prices: source is throttling, stopping early; the rest carry over to the next run");
+  if (!tickers[RULES.benchmark]) throw new Error("no benchmark prices");
+  await writeJSON(path, { asOf: new Date().toISOString(), tickers, missing });
+  return { tickers: datesOf.size, priced: Object.keys(tickers).length, fetched: ok, unavailable: Object.keys(missing).length };
 }
 
 /* ---------- Main ---------- */
@@ -157,20 +200,23 @@ try {
   log(`roster FAILED (keeping previous snapshot): ${err.message}`);
 }
 
+try {
+  status.archive = { ok: true, ...(await ensureArchive()) };
+  log(`archive: ${status.archive.count} trades (${status.archive.earlyHouse} early House)`);
+} catch (err) {
+  status.archive = { ok: false, error: err.message };
+  log(`archive FAILED (keeping previous): ${err.message}`);
+}
+
 if (!args.has("--skip-prices")) {
-  const snapshot = await readJSON(join(DATA, "trades.json"));
-  if (snapshot?.rows) snapshot.rows = snapshot.rows.map(makeTrade);
-  if (snapshot?.rows?.length) {
-    try {
-      const r = await buildPrices(snapshot.rows);
-      status.prices = { ok: true, ...r };
-      log(`prices: ${r.fetched}/${r.requested}`);
-    } catch (err) {
-      status.prices = { ok: false, error: err.message };
-      log(`prices FAILED: ${err.message}`);
-    }
-  } else {
-    status.prices = { ok: false, error: "no trades snapshot to price" };
+  try {
+    const recent = ((await readJSON(join(DATA, "trades.json")))?.rows ?? []).map(makeTrade);
+    const old = unpackTrades(await readJSON(join(DATA, "archive.json")));
+    status.prices = { ok: true, ...(await buildPrices([...recent, ...old])) };
+    log(`prices: ${status.prices.priced}/${status.prices.tickers} tickers priced, ${status.prices.fetched} fetched now`);
+  } catch (err) {
+    status.prices = { ok: false, error: err.message };
+    log(`prices FAILED: ${err.message}`);
   }
 }
 

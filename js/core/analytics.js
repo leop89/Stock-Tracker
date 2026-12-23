@@ -3,6 +3,7 @@
 import { RULES } from "../config.js";
 import { isBuy, isSell, isoToMs, addDays, DAY_MS } from "../lib/format.js";
 import { tradeAreas } from "../data/areas.js";
+import { displayName } from "../data/roster.js";
 
 /**
  * @typedef {import("../data/normalize.js").Trade & {
@@ -21,11 +22,14 @@ export function enrich(trades, { index = null, partyFallback = {} } = {}) {
   const mean = logs.length ? logs.reduce((s, v) => s + v, 0) / logs.length : 0;
   const sd = logs.length ? Math.sqrt(logs.reduce((s, v) => s + (v - mean) ** 2, 0) / logs.length) || 1 : 1;
 
+  const newest = latestDate(trades);
+  const overlapFrom = newest ? addDays(newest, -RULES.overlapMaxAgeDays) : "";
+
   return trades.map((t, id) => {
     const leg = index?.find(t.member, t.chamber) ?? null;
     const party = t.partyDirect !== "N/A" ? t.partyDirect : leg && leg.p !== "N/A" ? leg.p : partyFallback[t.member] ?? "N/A";
     let overlap = [];
-    if (leg) {
+    if (leg && t.date >= overlapFrom) {
       const areas = tradeAreas(t);
       if (areas.length) {
         for (const c of index.committees(leg)) {
@@ -36,6 +40,7 @@ export function enrich(trades, { index = null, partyFallback = {} } = {}) {
     }
     return {
       ...t,
+      member: leg ? displayName(leg) : t.member, // merges name variants across sources
       id,
       party,
       late: typeof t.delayDays === "number" && t.delayDays > RULES.lateFilingDays,
@@ -53,19 +58,21 @@ export function latestDate(rows) {
 
 export function summarize(rows) {
   const members = new Set();
-  let known = 0, late = 0, delaySum = 0, overlap = 0, buys = 0, sells = 0, buyVol = 0, sellVol = 0, first = "", last = "";
+  const delays = [];
+  let known = 0, late = 0, overlap = 0, buys = 0, sells = 0, buyVol = 0, sellVol = 0, first = "", last = "";
   for (const r of rows) {
     members.add(r.member);
-    if (typeof r.delayDays === "number") { known++; delaySum += r.delayDays; if (r.late) late++; }
+    if (typeof r.delayDays === "number") { known++; delays.push(r.delayDays); if (r.late) late++; }
     if (r.overlap?.length) overlap++;
     if (isBuy(r.type)) { buys++; buyVol += r.amount; } else if (isSell(r.type)) { sells++; sellVol += r.amount; }
     if (r.date && (!first || r.date < first)) first = r.date;
     if (r.date > last) last = r.date;
   }
+  delays.sort((a, b) => a - b);
   return {
     count: rows.length, members: members.size, known, late,
     lateShare: known ? late / known : null,
-    avgDelay: known ? delaySum / known : null,
+    medianDelay: known ? delays[known >> 1] : null,
     overlap, buys, sells, buyVol, sellVol, volume: buyVol + sellVol, first, last
   };
 }
@@ -189,8 +196,16 @@ export function closeOnOrAfter(hist, iso) {
   return hist.c[ans];
 }
 
+/** Last close on or before a day number. */
+function closeAt(hist, day) {
+  let i = hist.t.length - 1;
+  while (i > 0 && hist.t[i] > day) i--;
+  return hist.c[i];
+}
+
 /**
- * Stock return from the trade date to the latest close, vs the benchmark.
+ * Stock return from the trade date to its latest close, vs the benchmark over exactly
+ * the same days (so a stock that stopped trading isn't compared with today's S&P).
  * edge: for buys, stock minus benchmark; for sells, benchmark minus stock
  * (a sale "wins" if the stock lagged afterwards).
  */
@@ -200,7 +215,7 @@ export function tradePerformance(trade, hist, bench) {
   const b0 = closeOnOrAfter(bench, trade.date);
   if (!p0 || !b0) return null;
   const ret = hist.c[hist.c.length - 1] / p0 - 1;
-  const benchRet = bench.c[bench.c.length - 1] / b0 - 1;
+  const benchRet = closeAt(bench, hist.t[hist.t.length - 1]) / b0 - 1;
   return { ret, bench: benchRet, edge: isSell(trade.type) ? benchRet - ret : ret - benchRet };
 }
 

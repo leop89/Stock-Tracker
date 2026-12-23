@@ -6,8 +6,8 @@ export const ENDPOINTS = {
   // Same-origin snapshots written by .github/workflows/refresh-data.yml
   snapshotTrades: "./data/trades.json",
   snapshotRoster: "./data/roster.json",
-  priceIndex: "./data/prices/index.json",
-  snapshotPrices: (ticker) => `./data/prices/${encodeURIComponent(ticker)}.json`,
+  snapshotArchive: "./data/archive.json",
+  snapshotPrices: "./data/prices.json",
 
   capitolTrades: "https://bff.capitoltrades.com/trades",
   waybackHouse:
@@ -24,6 +24,9 @@ export const ENDPOINTS = {
   congressMember: (slug, bioguide) => `https://www.congress.gov/member/${slug}/${bioguide}`
 };
 
+/** Filings before this date come from the archive; from it on, from Capitol Trades. */
+export const ARCHIVE_CUTOFF = "2026-07-01";
+
 export const PROXIES = [
   { label: "allorigins", build: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`, timeout: 15_000 },
   { label: "corsproxy", build: (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`, timeout: 12_000 },
@@ -38,6 +41,8 @@ export const RULES = {
   consensusWindowDays: 90,
   consensusMinMembers: 2,
   freshDays: 14,
+  /** Committee data is current-only, so older trades aren't matched against it. */
+  overlapMaxAgeDays: 730,
   leaderboardMinBuys: 3,
   benchmark: "SPY"
 };
@@ -45,14 +50,15 @@ export const RULES = {
 export const UI = {
   tradesPageSize: 25,
   profileTradeRows: 40,
-  monthlyChartMonths: 24,
+  chartMinMonths: 12,
+  chartMaxMonths: 180,
   priceConcurrency: 3,
   hoverDelayMs: 280
 };
 
 export const STORAGE = {
-  trades: "cst.trades.v3",
-  roster: "cst.roster.v2",
+  trades: "cst.trades.v4",
+  roster: "cst.roster.v3",
   watchlist: "congress_watchlist_v1", // kept from v1 so existing stars survive
   theme: "cst.theme",
   notice: "cst.notice.dismissed"

@@ -58,8 +58,7 @@ export function monthlyChart(data, { width = 760, height = 250 } = {}) {
     const cx = m.left + band * i + band / 2;
     const x = cx - bw / 2;
     cols += `<g class="col" data-i="${i}"><rect class="hit" x="${m.left + band * i}" y="${m.top}" width="${band}" height="${ih}"/>${bar(x, y0 - 1, bw, d.buy * scale - 1, true, "bar-buy")}${bar(x, y0 + 1, bw, d.sell * scale - 1, false, "bar-sell")}</g>`;
-    if (i % every === 0 || i === data.length - 1) {
-      if (i === data.length - 1 && i % every !== 0 && i % every < every / 2) return;
+    if ((data.length - 1 - i) % every === 0) { // count back from the newest month
       cols += `<text x="${cx}" y="${H - 7}" text-anchor="middle">${fmtMonth(d.ym, { short: true })}</text>`;
     }
   });

@@ -8,6 +8,7 @@ import { ENDPOINTS, STORAGE, TTL } from "../config.js";
 import { fetchJSON, fetchViaProxies } from "../lib/net.js";
 import { makeTrade, normalizeCapitolTrades, normalizeHouse, normalizeSenate, unwrapRows } from "./normalize.js";
 import { compactRoster } from "./roster.js";
+import { unpackTrades } from "./archive.js";
 import { getDemoTrades } from "./demo.js";
 
 /** @typedef {{kind:"snapshot"|"live"|"archive"|"cache"|"demo", label:string, detail:string, asOf:?number}} Source */
@@ -18,11 +19,15 @@ const storage = {
 };
 
 async function loadSnapshot(signal) {
-  const json = await fetchJSON(ENDPOINTS.snapshotTrades, { timeout: 15_000, signal });
-  const rows = (json?.rows ?? []).map(makeTrade).filter((t) => t.date && t.ticker !== "--");
-  if (!rows.length) throw new Error("Snapshot is empty");
+  const [json, archive] = await Promise.all([
+    fetchJSON(ENDPOINTS.snapshotTrades, { timeout: 30_000, signal }),
+    fetchJSON(ENDPOINTS.snapshotArchive, { timeout: 30_000, signal }).catch(() => null)
+  ]);
+  const recent = (json?.rows ?? []).map(makeTrade).filter((t) => t.date && t.ticker !== "--");
+  if (!recent.length) throw new Error("Snapshot is empty");
+  const rows = recent.concat(unpackTrades(archive));
   const asOf = Date.parse(json.generatedAt) || null;
-  return { rows, source: { kind: "snapshot", label: "Daily snapshot", detail: `Capitol Trades, collected by the scheduled data job`, asOf } };
+  return { rows, source: { kind: "snapshot", label: "Daily snapshot", detail: archive ? "Capitol Trades for recent filings, plus the official-filings archive" : "Capitol Trades only (the archive didn't load)", asOf } };
 }
 
 async function loadCapitolTrades(signal, onProgress) {

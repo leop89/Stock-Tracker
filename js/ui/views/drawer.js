@@ -18,7 +18,8 @@ export function renderProfile({ name, rows, summary, leg, committees, rosterStat
   const maxYear = Math.max(1, ...years.map((y) => y.buy + y.sell));
 
   const committeeBody = rosterStatus === "loading" ? html`<span class="is-muted">Loading committee data…</span>`
-    : !leg ? html`<span class="is-muted">Not matched to a current member of Congress (they may have left office), so committee data isn't available.</span>`
+    : !leg ? html`<span class="is-muted">Couldn't be matched to a member of Congress, so committee data isn't available.</span>`
+    : leg.x ? html`<span class="is-muted">Former member of Congress. Committee data covers current members only.</span>`
     : !committees.length ? html`<span class="is-muted">No full-committee assignments listed.</span>`
     : html`<div class="committee-list">${committees.map((c) => html`<span class="committee">${c.name}${c.areas.length ? html`<small>${c.areas.map((a) => AREA_LABELS[a]).join(" · ")}</small>` : ""}</span>`)}</div>`;
 
@@ -42,7 +43,7 @@ export function renderProfile({ name, rows, summary, leg, committees, rosterStat
         ${C.kpi({ label: "Est. volume", value: fmtMoney(summary.volume), sub: `${fmtInt(summary.buys)} buys · ${fmtInt(summary.sells)} sells`,
           meter: summary.volume ? [{ share: summary.buyVol / summary.volume, color: "var(--buy)" }, { share: summary.sellVol / summary.volume, color: "var(--sell)" }] : null })}
         ${C.kpi({ label: "Buys vs S&P 500", value: perfSummary.value, tone: perfSummary.tone, sub: perfSummary.sub })}
-        ${C.kpi({ label: "Filed late", value: summary.known ? `${fmtInt(summary.late)} / ${fmtInt(summary.known)}` : "—", sub: summary.avgDelay === null ? "No filing dates" : `Average ${Math.round(summary.avgDelay)} days to file` })}
+        ${C.kpi({ label: "Filed late", value: summary.known ? `${fmtInt(summary.late)} / ${fmtInt(summary.known)}` : "—", sub: summary.medianDelay === null ? "No filing dates" : `Median ${summary.medianDelay} days to file` })}
         ${C.kpi({ label: "Committee overlap", value: rosterStatus === "ready" ? fmtInt(summary.overlap) : "…", sub: "trades in overseen areas" })}
         ${C.kpi({ label: "Tickers", value: fmtInt(new Set(rows.map((r) => r.ticker)).size), sub: `Most traded: ${topTickers[0]?.ticker ?? "—"}` })}
       </div>

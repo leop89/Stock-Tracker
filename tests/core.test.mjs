@@ -249,3 +249,47 @@ describe("areas", () => {
     assert.deepEqual(tradeAreas({ ticker: "ZZZZ", company: "Acme Therapeutics Inc" }), ["health"]);
   });
 });
+
+import { packTrades, unpackTrades, normalizeOfficial, mergeAmendments } from "../js/data/archive.js";
+import { thinHistory } from "../js/data/prices.js";
+
+describe("archive", () => {
+  const raw = (docId, over = {}) => ({ docId, chamber: "house", member: { name: "Hon. Jane Doe", party: "Democrat" }, filedAt: "2024-02-01", transactedAt: "2024-01-10", ticker: "GOOGL", assetDescription: "Alphabet Inc. - Class A Common Stock (GOOGL) [ST] F\0\0 S: New", side: "buy", amountRange: { min: 1001, max: 15000 }, ...over });
+  test("official rows normalize, and pack/unpack round-trips", () => {
+    const t = normalizeOfficial(raw("1"));
+    assert.deepEqual([t.member, t.company, t.partyDirect, t.delayDays], ["Jane Doe", "Alphabet Inc. - Class A Common Stock", "D", 22]);
+    assert.deepEqual(unpackTrades(JSON.parse(JSON.stringify(packTrades([t])))), [{ ...t, amount: Math.round(t.amount) }]);
+  });
+  test("amendments correct the amount but keep the original filing date; repeats inside one filing survive", () => {
+    const typo = raw("1", { amountRange: { min: 25000001, max: 50000000 } });
+    const [t, ...rest] = mergeAmendments([raw("2", { filedAt: "2025-05-01", amountRange: { min: 15001, max: 50000 } }), typo]);
+    assert.deepEqual([t.amountRange.min, t.filedAt, rest.length], [15001, "2024-02-01", 0]);
+    assert.equal(mergeAmendments([raw("1"), raw("1"), raw("2")]).length, 2);
+  });
+  test("renamed tickers merge", () => { assert.equal(normalizeOfficial(raw("1", { ticker: "FB" })).ticker, "META"); });
+});
+
+describe("price bundle", () => {
+  const h = { t: Array.from({ length: 100 }, (_, i) => 19000 + i), c: Array.from({ length: 100 }, (_, i) => 100 + i) };
+  test("thinned history gives the same entry and exit prices", () => {
+    const iso = new Date(19010 * 86400000).toISOString().slice(0, 10);
+    const thin = thinHistory(h, [iso]);
+    assert.equal(thin.t.length, 23);
+    assert.equal(closeOnOrAfter(thin, iso), closeOnOrAfter(h, iso));
+  });
+  test("a stock that stopped trading is compared with the benchmark on its last day", () => {
+    const dead = { t: h.t.slice(0, 50), c: h.c.slice(0, 50) };
+    const iso = new Date(19000 * 86400000).toISOString().slice(0, 10);
+    assert.ok(Math.abs(tradePerformance({ date: iso, type: "buy" }, dead, h).edge) < 1e-9);
+  });
+});
+
+describe("former members", () => {
+  const leg = (b, first, last, end, type = "rep") => ({ id: { bioguide: b }, name: { first, last }, terms: [{ type, party: "Republican", state: "AL", end }] });
+  const idx = createRosterIndex(compactRoster([leg("C1", "Mike", "Rogers", "2027-01-03")], [], {}, [leg("H1", "Mike", "Rogers", "2015-01-03"), leg("H2", "Old", "Timer", "1990-01-03"), leg("H3", "David", "Perdue", "2021-01-03", "sen")]));
+  test("matched and flagged, current wins ties, pre-2012 members dropped", () => {
+    assert.equal(idx.find("David A Perdue , Jr", "Senate").x, 1);
+    assert.equal(idx.find("Mike Rogers", "House").b, "C1");
+    assert.equal(idx.find("Old Timer", "House"), null);
+  });
+});

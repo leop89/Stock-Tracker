@@ -11,8 +11,9 @@ import { COMMITTEE_AREAS } from "./areas.js";
  */
 
 /** Shrink the three upstream files (~2 MB) to what the app needs (~60 KB). */
-export function compactRoster(legislators, committees, membership) {
-  const legs = legislators.map((L) => {
+export function compactRoster(legislators, committees, membership, historical = []) {
+  const former = historical.filter((L) => (L.terms[L.terms.length - 1]?.end ?? "") >= "2012");
+  const legs = [...legislators, ...former].map((L, i) => {
     const term = L.terms[L.terms.length - 1] || {};
     const party = String(term.party || "").toLowerCase();
     return {
@@ -24,6 +25,7 @@ export function compactRoster(legislators, committees, membership) {
       c: term.type === "sen" ? "Senate" : "House",
       p: party.startsWith("democrat") ? "D" : party.startsWith("republican") ? "R" : party ? "I" : "N/A",
       s: term.state || "",
+      ...(i >= legislators.length ? { x: 1 } : {}), // former member
       ...(typeof term.district === "number" ? { d: term.district } : {})
     };
   });
@@ -49,6 +51,19 @@ export function normName(s) {
     .replace(/\s+/g, " ").trim();
 }
 
+/** The name people know them by: "Tommy Tuberville", not "Thomas H Tuberville". */
+export function displayName(leg) {
+  if (leg.n) return `${leg.n} ${leg.l}`;
+  const full = leg.o.replace(/,?\s+(Jr|Sr|II|III|IV)\.?$/i, "").split(/\s+/).filter((w) => !/^[A-Z]\.?$/.test(w));
+  return full.length > 1 ? full.join(" ") : `${leg.f} ${leg.l}`.trim();
+}
+
+// Legal first names that share nothing with the name members go by.
+const LEGAL_NAMES = { "george kelly": "mike kelly", "deborah dingell": "debbie dingell", "timothy moore": "tim moore", "michael garcia": "mike garcia", "thomas udall": "tom udall" };
+
+/** "chris" ~ "christopher", "j" ~ "james" */
+const sameGiven = (a, b) => a === b || (a.length === 1 && b[0] === a) || (b.length === 1 && a[0] === b) || (a.length > 2 && b.length > 2 && (a.startsWith(b) || b.startsWith(a)));
+
 /**
  * Build a name matcher over a roster.
  * Strategy: the trailing tokens of the name must equal the legislator's last name
@@ -62,14 +77,15 @@ export function createRosterIndex(roster) {
     const lastTokens = normName(leg.l).split(" ");
     const key = lastTokens[lastTokens.length - 1];
     if (!byLast.has(key)) byLast.set(key, []);
-    byLast.get(key).push({ leg, lastTokens, firsts: [leg.f, leg.n, leg.o.split(" ")[0]].map(normName).filter(Boolean) });
+    byLast.get(key).push({ leg, lastTokens, firsts: [leg.f, leg.n, ...leg.o.split(" ").slice(0, -lastTokens.length)].map(normName).filter(Boolean) });
   }
 
   function find(name, chamber) {
     if (!name) return null;
     const key = `${name}|${chamber || ""}`;
     if (memo.has(key)) return memo.get(key);
-    const tokens = normName(name).split(" ").filter(Boolean);
+    const plain = normName(name);
+    const tokens = (LEGAL_NAMES[plain] ?? plain).split(" ").filter(Boolean);
     let cands = (byLast.get(tokens[tokens.length - 1]) ?? []).filter(({ lastTokens }) => {
       if (lastTokens.length > tokens.length) return false;
       const offset = tokens.length - lastTokens.length;
@@ -81,7 +97,13 @@ export function createRosterIndex(roster) {
     }
     if (cands.length > 1) {
       const given = tokens.slice(0, -1);
-      cands = cands.filter((c) => given.some((t) => c.firsts.some((f) => f === t || (t.length === 1 && f[0] === t))));
+      const by = (same) => cands.filter((c) => given.some((t) => c.firsts.some((f) => same(f, t))));
+      const exact = by((f, t) => f === t && t.length > 1);
+      cands = exact.length ? exact : by(sameGiven);
+    }
+    if (cands.length > 1) {
+      const current = cands.filter((c) => !c.leg.x);
+      if (current.length === 1) cands = current;
     }
     const result = cands.length === 1 ? cands[0].leg : null;
     memo.set(key, result);

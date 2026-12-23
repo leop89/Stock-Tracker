@@ -12,7 +12,7 @@ import { loadTrades, loadRoster } from "./data/sources.js";
 import { createRosterIndex } from "./data/roster.js";
 import { PARTY_FALLBACK } from "./data/party-fallback.js";
 import { getDemoTrades, getDemoRoster } from "./data/demo.js";
-import { getHistory, getBenchmark, getRecent, yahooUrl } from "./data/prices.js";
+import { hasPriceBundle, getHistory, getBenchmark, getRecent, yahooUrl } from "./data/prices.js";
 import { tradeAreas, AREA_LABELS } from "./data/areas.js";
 import {
   enrich, latestDate, summarize, topTickers, monthly, byParty, consensusBuys, tickerStats,
@@ -80,7 +80,7 @@ const store = createStore({
   watchVersion: 0,
   perfTick: 0,
   dismissedNotice: "",
-  lb: { status: "idle", cap: 50, done: 0, total: 0, rows: [], note: "" }
+  lb: { status: "idle", cap: 0, done: 0, total: 0, rows: [], note: "" }
 });
 
 /* ======================================================================
@@ -96,12 +96,21 @@ const selectToggleCounts = memoize((rowsVersion, filters, watchVersion) => {
   return { late, overlap, watch };
 });
 
+/** Chart the whole selected span, within limits. */
+function chartMonths(rows, anchor) {
+  if (!anchor) return UI.chartMinMonths;
+  let first = anchor;
+  for (const r of rows) if (r.date < first) first = r.date;
+  const span = (+anchor.slice(0, 4) - +first.slice(0, 4)) * 12 + (+anchor.slice(5, 7) - +first.slice(5, 7)) + 1;
+  return Math.min(UI.chartMaxMonths, Math.max(UI.chartMinMonths, span));
+}
+
 const selectOverview = memoize((scoped, topSort) => {
   const anchor = latestDate(scoped);
   return {
     anchor,
     summary: summarize(scoped),
-    monthly: monthly(scoped, anchor, UI.monthlyChartMonths),
+    monthly: monthly(scoped, anchor, chartMonths(scoped, anchor)),
     parties: byParty(scoped),
     consensus: consensusBuys(scoped, anchor),
     top: sortRows(topTickers(scoped, 20), topSort)
@@ -374,7 +383,7 @@ async function buildLeaderboardNow() {
     counts.set(r.ticker, (counts.get(r.ticker) ?? 0) + 1);
     if (!firstDate.has(r.ticker) || r.date < firstDate.get(r.ticker)) firstDate.set(r.ticker, r.date);
   }
-  const tickers = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a)).slice(0, s0.lb.cap);
+  const tickers = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a)).slice(0, s0.lb.cap || ((await hasPriceBundle()) ? Infinity : 50)); // live pricing is slow, so cap it
   const runId = Symbol("lb");
   buildLeaderboardNow.current = runId;
   const setLb = (patchLb) => store.set((s) => ({ lb: { ...s.lb, ...patchLb } }));
@@ -390,7 +399,7 @@ async function buildLeaderboardNow() {
     hists.set(t, h);
     if (!h) failed++;
     done++;
-    if (buildLeaderboardNow.current === runId) setLb({ done, note: `Priced ${done - 1} of ${tickers.length} tickers…` });
+    if (buildLeaderboardNow.current === runId && done % 25 === 0) setLb({ done, note: `Priced ${done - 1} of ${tickers.length} tickers…` });
   })));
   if (buildLeaderboardNow.current !== runId) return;
 

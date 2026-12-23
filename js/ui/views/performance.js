@@ -15,6 +15,7 @@ export function renderPerformance({ lb, sort, buysInScope }) {
       <p>For each member, every purchase in the current filters is measured from the trade date to the latest close and compared with SPY over the same stretch.</p>
       <ul>
         <li>Every buy counts equally, whatever its size.</li>
+        <li>Buys of companies that have since been acquired or delisted usually can't be priced, which flatters older records.</li>
         <li>Later sales are ignored, so this ranks stock-picking, not portfolio returns.</li>
         <li>Members need at least ${RULES.leaderboardMinBuys} priced buys to be ranked.</li>
       </ul>
@@ -22,7 +23,7 @@ export function renderPerformance({ lb, sort, buysInScope }) {
     <div class="perf-controls">
       <div class="perf-controls__row"><span>Tickers to price</span>
         <div class="segmented" role="group" aria-label="Number of tickers to price">
-          ${[25, 50, 100].map((n) => html`<button type="button" class="segmented__btn" data-action="set-lb-cap" data-value="${n}" aria-pressed="${lb.cap === n ? "true" : "false"}" ${running ? "disabled" : ""}>${n}</button>`)}
+          ${[100, 500, 0].map((n) => html`<button type="button" class="segmented__btn" data-action="set-lb-cap" data-value="${n}" aria-pressed="${lb.cap === n ? "true" : "false"}" ${running ? "disabled" : ""}>${n || "All"}</button>`)}
         </div>
       </div>
       <div class="perf-controls__row"><span>Purchases in view</span><strong class="tabular">${fmtInt(buysInScope)}</strong></div>

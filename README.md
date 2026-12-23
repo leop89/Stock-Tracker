@@ -35,16 +35,15 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
 ## How the data works
 
 ```
-            ┌──────────────── GitHub Action (daily, 11:17 UTC) ────────────────┐
-            │ scripts/build-data.mjs                                           │
- Capitol Trades API ──► normalize ──► data/trades.json                         │
- congress-legislators ─► compact  ──► data/roster.json   (party + committees)  │
- Yahoo Finance ───────► parse    ──► data/prices/*.json  (all tickers + SPY)   │
-            └───────────────────────────────────────────────────────────────────┘
-                                         │ committed to the repo
-                                         ▼
- Browser ── same-origin JSON first ──► live API via CORS proxies ──► Wayback archive ──► local cache ──► sample data
+ GitHub Action, daily (scripts/build-data.mjs)
+   official filings archive ─► data/archive.json   filed before Jul 2026, back to 2012 (built once)
+   Capitol Trades API ───────► data/trades.json    filed Jul 2026 onward
+   congress-legislators ─────► data/roster.json    party + committees, current and former members
+   Yahoo Finance ────────────► data/prices.json    closes on every trade date + last month
+ Browser: these files first ─► live API ─► Wayback archive ─► local cache ─► sample data
 ```
+
+**Coverage.** Senate: 2012 onward (paper filings aren't parsed). House: official filings since April 2022; earlier years come from an archived House Stock Watcher copy and are less complete. The two trade files split on *filing* date, so nothing is counted twice, and amended filings replace the originals. Tickers traded in the last 400 days are repriced daily, the rest about weekly. Many acquired or delisted companies have no price.
 
 The browser and the job share the same normalizers (`js/data/normalize.js`, `js/data/roster.js`), so the snapshot and the live fallback can't drift. If a source fails, the job keeps the previous snapshot rather than publishing an empty one.
 
@@ -71,7 +70,7 @@ js/
   core/               analytics + filters: pure functions, fully unit-tested
   ui/                 icons, components, menus, overlays, charts, views/*
 scripts/build-data.mjs  the scheduled data job
-tests/                node --test unit tests (35)
+tests/                node --test unit tests (41)
 ```
 
 Design decisions worth knowing:
@@ -87,7 +86,7 @@ Any static server works. ES modules don't load from `file://`.
 
 ```bash
 python3 -m http.server 8080     # then open http://localhost:8080
-npm test                        # 35 unit tests, Node 20+
+npm test                        # 41 unit tests, Node 20+
 node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 ```
 
@@ -98,7 +97,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 35 unit tests (`npm test`) run in CI on every push.
+- 41 unit tests (`npm test`) run in CI on every push.
 - An automated accessibility audit (axe-core) shows zero violations across overview, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.
@@ -108,7 +107,8 @@ See [docs/REVIEW.md](docs/REVIEW.md) for a design and engineering review of the 
 ## Limitations
 
 - Capitol Trades' API and Yahoo's chart endpoint are unofficial and can change or rate-limit without notice. The snapshot plus fallbacks soften this, but a production product would license a feed or parse the official filings.
-- Committee and party data cover **current** members. Former members show no committees.
+- Committee data covers **current** members only, so overlap is checked only for trades in the last two years.
+- The 2012–2026 archive relies on [LuxAlgo/market-trackers-data](https://github.com/LuxAlgo/market-trackers-data) (CC0) parsing the filings correctly.
 - Disclosures can lag trades by up to 45 days and sometimes contain errors. Verify anything important against the [House](https://disclosures-clerk.house.gov/FinancialDisclosure) and [Senate](https://efdsearch.senate.gov/search/) filings.
 
 **Not investment advice.** For research and education only.

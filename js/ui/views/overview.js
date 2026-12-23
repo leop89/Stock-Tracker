@@ -2,7 +2,7 @@ import { html } from "../../lib/html.js";
 import { icon } from "../icons.js";
 import * as C from "../components.js";
 import { monthlyChart, monthlyTable } from "../charts.js";
-import { fmtMoney, fmtInt, fmtDate, fmtPct, plural } from "../../lib/format.js";
+import { fmtMoney, fmtInt, fmtDate, fmtMonth, fmtPct, plural } from "../../lib/format.js";
 import { RULES } from "../../config.js";
 
 const PARTY_NAME = { D: "Democrats", R: "Republicans", I: "Independents", "N/A": "Unknown party" };
@@ -22,7 +22,7 @@ function kpis(s, { rosterReady, loading }) {
     ${C.kpi({ label: "Members", iconName: "users", value: fmtInt(s.members), sub: `${fmtInt(s.buys)} buys · ${fmtInt(s.sells)} sells` })}
     ${C.kpi({
       label: "Filed late", iconName: "clock", value: s.lateShare === null ? "—" : fmtPct(s.lateShare, 0).replace("+", ""),
-      sub: s.known ? `${fmtInt(s.late)} of ${fmtInt(s.known)} after ${RULES.lateFilingDays} days · avg ${Math.round(s.avgDelay)}d` : "This source has no filing dates",
+      sub: s.known ? `${fmtInt(s.late)} filings · median ${s.medianDelay} days` : "This source has no filing dates",
       meter: s.known ? [{ share: s.late / s.known, color: "var(--warn)" }] : null
     })}
     ${C.kpi({
@@ -93,7 +93,7 @@ export function renderOverview(ctx) {
       <section class="card" aria-labelledby="activity-title">
         <div class="card__head">
           <div><h2 class="card__title" id="activity-title">${icon("chart", { size: 15 })}Trading activity</h2>
-          <p class="card__sub">Estimated monthly volume · last ${monthly.length} months to ${anchor ? fmtDate(anchor) : "—"}</p></div>
+          <p class="card__sub">Estimated monthly volume · ${monthly.length ? `${fmtMonth(monthly[0].ym)} – ${fmtMonth(monthly[monthly.length - 1].ym)}` : "—"}</p></div>
           <div class="card__actions">
             <div class="legend header-hide-sm"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>
             <button type="button" class="icon-btn" data-action="toggle-chart-mode" aria-pressed="${chartMode === "table" ? "true" : "false"}" title="${chartMode === "table" ? "Show chart" : "Show as table"}" aria-label="${chartMode === "table" ? "Show chart" : "Show as table"}">${icon(chartMode === "table" ? "chart" : "table", { size: 16 })}</button>

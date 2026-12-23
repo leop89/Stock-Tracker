@@ -93,11 +93,11 @@
       <div class="footer__grid">
         <div>
           <h2>Data</h2>
-          <p>Trades come from the Capitol Trades API, collected daily by a scheduled job, with House &amp; Senate Stock Watcher archives as a fallback. Party and committee data come from the public <a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">congress-legislators</a> dataset, which covers current members only. Prices are from Yahoo Finance.</p>
+          <p>Trades go back to 2012, when the STOCK Act took effect. Senate records and House filings since April 2022 were parsed from the official filings by <a href="https://github.com/LuxAlgo/market-trackers-data" target="_blank" rel="noopener noreferrer">market-trackers</a>. Earlier House years come from an archived House Stock Watcher copy and are less complete. Filings since July 2026 come from Capitol Trades, collected daily. Party and committee data: <a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">congress-legislators</a>. Prices: Yahoo Finance.</p>
         </div>
         <div>
           <h2>Method</h2>
-          <p>Amounts are midpoints of the disclosed ranges. <strong>Late</strong> means filed more than 45 days after the trade (STOCK Act). <strong>Committee overlap</strong> is a rough flag: the stock's industry falls in an area one of the member's current committees oversees. It's a lead, not evidence of wrongdoing.</p>
+          <p>Amounts are midpoints of the disclosed ranges. <strong>Late</strong> means filed more than 45 days after the trade (STOCK Act). <strong>Committee overlap</strong> is a rough flag: the stock's industry falls in an area one of the member's current committees oversees. Only trades from the last two years are checked. It's a lead, not evidence of wrongdoing.</p>
         </div>
         <div>
           <h2>Disclaimer</h2>

@@ -22,9 +22,12 @@ export function cleanName(name) {
   return String(name).replace(/\b(Hon\.|Rep\.|Sen\.|Dr\.|Mr\.|Mrs\.|Ms\.)\s*/gi, "").replace(/\s+/g, " ").trim();
 }
 
+// Same company, new symbol: keep its history together (and priceable).
+const RENAMED = { FB: "META", SQ: "XYZ", ANTM: "ELV", BLL: "BALL", UTX: "RTX", CTL: "LUMN", WLTW: "WTW", PKI: "RVTY", ABC: "COR" };
+
 function cleanTicker(t) {
   const s = String(t ?? "").split(":")[0].toUpperCase().trim().replace("/", "."); // BRK/B → BRK.B
-  return s && s !== "--" && s !== "N.A" ? s : "--";
+  return s && s !== "--" && s !== "N.A" ? RENAMED[s] ?? s : "--";
 }
 
 /** @returns {Trade} */

@@ -1,4 +1,4 @@
-// Price history: same-origin snapshot first (data/prices/TICKER.json, written by the
+// Price history: same-origin bundle first (data/prices.json, written by the
 // scheduled job), then Yahoo Finance via CORS proxies. Histories are {t:number[], c:number[]}
 // where t is a UTC day number (days since 1970-01-01) and c the adjusted close.
 import { ENDPOINTS, RULES, UI } from "../config.js";
@@ -27,20 +27,30 @@ export function parseYahooChart(json) {
   return c.length >= 2 ? { t, c, meta: r.meta } : null;
 }
 
-// The daily job lists every ticker it priced. When that index exists it is the whole
-// truth: anything missing has no price, and we never wait on slow public proxies.
-let indexPromise = null;
-function priceIndex() {
-  indexPromise ??= fetchJSON(ENDPOINTS.priceIndex, { timeout: 8000 })
-    .then((j) => (Array.isArray(j?.tickers) && j.tickers.length ? new Set(j.tickers) : null))
+// The daily job writes one bundle: for each ticker, the close on every trade date plus
+// the last month. When it loads it is the whole truth: a ticker missing from it has no
+// price, and we never wait on slow public proxies.
+let bundlePromise = null;
+function priceBundle() {
+  bundlePromise ??= fetchJSON(ENDPOINTS.snapshotPrices, { timeout: 45_000 })
+    .then((j) => (j?.tickers?.[RULES.benchmark] ? j.tickers : null))
     .catch(() => null);
-  return indexPromise;
+  return bundlePromise;
 }
+const fromBundle = (bundle, ticker) => (bundle[ticker] ? { t: bundle[ticker].t, c: bundle[ticker].c } : null);
+export const hasPriceBundle = async () => !!(await priceBundle());
 
-async function fromSnapshot(ticker) {
-  const json = await fetchJSON(ENDPOINTS.snapshotPrices(ticker), { timeout: 8000 });
-  if (!Array.isArray(json?.t) || json.t.length < 2) throw new Error("bad snapshot");
-  return { t: json.t, c: json.c };
+/** Keep only the closes trades need: first session on/after each date, plus the last month. */
+export function thinHistory(hist, dates, tail = 22) {
+  const keep = new Set();
+  for (const iso of dates) {
+    const day = Math.floor(isoToMs(iso) / DAY_MS);
+    const i = hist.t.findIndex((t) => t >= day);
+    if (i !== -1) keep.add(i);
+  }
+  for (let i = Math.max(0, hist.t.length - tail); i < hist.t.length; i++) keep.add(i);
+  const idx = [...keep].sort((a, b) => a - b);
+  return { t: idx.map((i) => hist.t[i]), c: idx.map((i) => +hist.c[i].toPrecision(6)) };
 }
 
 async function fromYahoo(ticker, fromDay) {
@@ -57,15 +67,9 @@ export function getHistory(ticker, fromISO) {
   const fromDay = Math.floor((isoToMs(fromISO) || Date.now() - 5 * 365 * DAY_MS) / DAY_MS);
   const hit = histories.get(ticker);
   if (hit && hit.fromDay <= fromDay) return hit.promise;
-  const promise = limit(async () => {
-    const index = await priceIndex();
-    if (index) return index.has(ticker) ? fromSnapshot(ticker).catch(() => null) : null;
-    try {
-      const snap = await fromSnapshot(ticker);
-      if (snap.t[0] <= fromDay + 7) return snap;
-    } catch { /* not in snapshot */ }
-    try { return await fromYahoo(ticker, fromDay); } catch { return null; }
-  });
+  const promise = priceBundle().then((bundle) => (bundle
+    ? fromBundle(bundle, ticker)
+    : limit(() => fromYahoo(ticker, fromDay).catch(() => null))));
   histories.set(ticker, { fromDay, promise });
   return promise;
 }
@@ -76,21 +80,17 @@ export const getBenchmark = (fromISO) => getHistory(RULES.benchmark, fromISO);
 export function getRecent(ticker) {
   if (recents.has(ticker)) return recents.get(ticker);
   const promise = (async () => {
-    const index = await priceIndex();
-    if (index && !index.has(ticker)) return null;
-    if (!index) try {
+    const bundle = await priceBundle();
+    if (bundle) {
+      const closes = fromBundle(bundle, ticker)?.c.slice(-22);
+      return closes ? { price: closes[closes.length - 1], changePct: closes[closes.length - 1] / closes[0] - 1, closes, live: false } : null;
+    }
+    try {
       const url = `${ENDPOINTS.yahooChart}${encodeURIComponent(yahooSymbol(ticker))}?range=1mo&interval=1d`;
       const parsed = parseYahooChart(await fetchViaProxies(url));
-      if (parsed) {
-        const price = parsed.meta?.regularMarketPrice ?? parsed.c[parsed.c.length - 1];
-        const prev = parsed.meta?.chartPreviousClose ?? parsed.c[0];
-        return { price, changePct: prev ? price / prev - 1 : null, closes: parsed.c, live: true };
-      }
-    } catch { /* fall back to snapshot */ }
-    try {
-      const snap = await fromSnapshot(ticker);
-      const closes = snap.c.slice(-22);
-      return { price: closes[closes.length - 1], changePct: closes[closes.length - 1] / closes[0] - 1, closes, live: false };
+      const price = parsed.meta?.regularMarketPrice ?? parsed.c[parsed.c.length - 1];
+      const prev = parsed.meta?.chartPreviousClose ?? parsed.c[0];
+      return { price, changePct: prev ? price / prev - 1 : null, closes: parsed.c, live: true };
     } catch { return null; }
   })();
   recents.set(ticker, promise);

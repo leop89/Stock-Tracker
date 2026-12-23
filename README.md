@@ -43,7 +43,16 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
  Browser: these files first ─► live API ─► Wayback archive ─► local cache ─► sample data
 ```
 
-**Coverage.** Senate: 2012 onward (paper filings aren't parsed). House: official filings since April 2022; earlier years come from an archived House Stock Watcher copy and are less complete. The two trade files split on *filing* date, so nothing is counted twice, and amended filings replace the originals. Tickers traded in the last 400 days are repriced daily, the rest about weekly. Many acquired or delisted companies have no price.
+**Coverage.** `scripts/build-archive.mjs` lists every source and its cutoffs.
+
+| Filed | Senate | House |
+|---|---|---|
+| 2012-2013 | Very few | Very few |
+| 2014-2019 | Official filings | Partial: accurate rows, roughly half the trades |
+| 2020-Mar 2022 | Official filings | House Stock Watcher copy |
+| Apr 2022 on | Official filings, plus Capitol Trades for the members and years it covers | Same |
+
+Filings scanned from paper are only captured where Capitol Trades covers them. Sources are split by member and *filing* date so nothing is counted twice, and amended filings replace the originals. Tickers traded in the last 400 days are repriced daily, the rest about weekly. Many acquired or delisted companies have no price.
 
 The browser and the job share the same normalizers (`js/data/normalize.js`, `js/data/roster.js`), so the snapshot and the live fallback can't drift. If a source fails, the job keeps the previous snapshot rather than publishing an empty one.
 

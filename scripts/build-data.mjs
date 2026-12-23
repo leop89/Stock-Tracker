@@ -94,14 +94,16 @@ async function buildTrades() {
   return rows;
 }
 
-/* ---------- Archive (built once; retried until the early House source loads) ---------- */
+/* ---------- Archive (built once; --rebuild-archive to redo) ---------- */
 async function ensureArchive() {
   const path = join(DATA, "archive.json");
   const have = await readJSON(path);
-  if (have?.cutoff === ARCHIVE_CUTOFF && have.earlyHouse > 0 && !args.has("--rebuild-archive")) return { count: have.rows.length, earlyHouse: have.earlyHouse };
-  const next = await buildArchive(log);
-  if (have?.cutoff !== ARCHIVE_CUTOFF || next.rows.length >= have.rows.length) await writeJSON(path, next);
-  return { count: next.rows.length, earlyHouse: next.earlyHouse };
+  const info = (a) => ({ count: a.rows.length, earlyHouse: a.earlyHouse, capitolMembers: a.capitolMembers });
+  if (have?.cutoff === ARCHIVE_CUTOFF && have.capitolMembers !== undefined && !args.has("--rebuild-archive")) return info(have);
+  const next = await buildArchive({ log, getJSON, roster: await readJSON(join(DATA, "roster.json")) });
+  if (have?.cutoff === ARCHIVE_CUTOFF && next.rows.length < have.rows.length * 0.9) throw new Error(`rebuilt archive shrank to ${next.rows.length}`);
+  await writeJSON(path, next);
+  return info(next);
 }
 
 /* ---------- Roster ---------- */
@@ -202,7 +204,7 @@ try {
 
 try {
   status.archive = { ok: true, ...(await ensureArchive()) };
-  log(`archive: ${status.archive.count} trades (${status.archive.earlyHouse} early House)`);
+  log(`archive: ${status.archive.count} trades (${status.archive.earlyHouse} early House, ${status.archive.capitolMembers} members from Capitol Trades)`);
 } catch (err) {
   status.archive = { ok: false, error: err.message };
   log(`archive FAILED (keeping previous): ${err.message}`);

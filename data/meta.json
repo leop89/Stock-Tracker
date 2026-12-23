@@ -1,1 +1,1 @@
-{"lastRun":"2026-12-23T12:15:44.456Z","status":{"trades":{"ok":true,"count":5166},"roster":{"ok":true,"count":1147},"archive":{"ok":true,"count":26837,"earlyHouse":0},"prices":{"ok":true,"tickers":2931,"priced":2380,"fetched":2380,"unavailable":551}}}
+{"lastRun":"2026-12-23T13:28:38.370Z","status":{"trades":{"ok":true,"count":5166},"roster":{"ok":true,"count":1147},"archive":{"ok":true,"count":60045,"earlyHouse":23070,"capitolMembers":136},"prices":{"ok":true,"tickers":4252,"priced":3073,"fetched":2054,"unavailable":1179}}}

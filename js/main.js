@@ -4,10 +4,11 @@
 //   store (filters, tab, …) ──► memoized selectors ──► views (pure template functions)
 //   DOM events ──► data-action dispatcher ──► store.set() ──► render() on next frame
 
-import { APP_VERSION, RULES, SITE_URL, STALE_DATA_MS, STORAGE, UI } from "./config.js";
+import { APP_VERSION, ENDPOINTS, RULES, SITE_URL, STALE_DATA_MS, STORAGE, UI } from "./config.js";
 import { html, mount } from "./lib/html.js";
 import { createStore, memoize } from "./lib/store.js";
 import { fmtInt, fmtMoney, fmtDate, fmtPct, relativeTime, sideLabel, msToISO, DAY_MS } from "./lib/format.js";
+import { fetchJSON } from "./lib/net.js";
 import { loadData } from "./data/sources.js";
 import { createRosterIndex } from "./data/roster.js";
 import { getDemoTrades, getDemoRoster } from "./data/demo.js";
@@ -15,7 +16,7 @@ import { loadPrices, loadHistory, recentQuote, yahooUrl } from "./data/prices.js
 import { filingUrl } from "./data/filings.js";
 import { tradeAreas, AREA_LABELS } from "./data/areas.js";
 import {
-  enrich, latestDate, summarize, topTickers, monthly, byParty, consensusBuys, tickerStats,
+  enrich, latestDate, summarize, topTickers, monthly, byParty, tickerStats,
   memberYears, memberTopTickers, tradePerformance, buildLeaderboard, sortRows
 } from "./core/analytics.js";
 import { indexSales, copyLots, copyTotals, copyTimeline, copyRanking } from "./core/copycat.js";
@@ -56,6 +57,7 @@ const data = {
   rows: [],            // enriched Row[]
   index: null,         // roster index
   prices: null,        // {TICKER: {t, c}} once loaded
+  signals: null,       // today's top buy signals and their track record
   history: null,       // {TICKER: {t, c, m0, m}}, loaded when the What if tab first opens
   earliest: "",
   anchor: ""
@@ -95,6 +97,7 @@ const store = createStore({
   rowsVersion: 0,
   watchVersion: 0,
   priceStatus: "loading", // loading | ready | error
+  signalsVersion: 0,
   dismissedNotice: ""
 });
 
@@ -128,7 +131,6 @@ const selectOverview = memoize((rows) => {
     anchor,
     monthly: monthly(rows, anchor, chartMonths(rows, anchor)),
     parties: byParty(rows),
-    consensus: consensusBuys(rows, anchor),
     top: topTickers(rows, 20)
   };
 });
@@ -256,7 +258,7 @@ function renderActiveView(s, rows) {
     const ov = selectOverview(rows);
     const changed = patch($("view-overview"), renderOverview({
       ...ov, summary: selectSummary(rows), top: sortRows(ov.top, s.topSort), watchlist, sort: s.topSort,
-      chartMode: s.chartMode, chartWidth: chartWidth(), rosterReady: s.hasCommittees, loading: s.loading
+      signals: data.signals, signalsVersion: s.signalsVersion, chartMode: s.chartMode, chartWidth: chartWidth(), rosterReady: s.hasCommittees, loading: s.loading
     }));
     const wrap = changed && $("monthlyChart");
     if (wrap) attachChartTips(wrap, (i) => ov.monthly[i], monthlyTip);
@@ -359,6 +361,9 @@ async function load({ fresh = false, demo = false } = {}) {
   const run = (load.run = Symbol("load")); // a newer load supersedes this one
   load.fresh = fresh;
   store.set({ loading: true, error: "", priceStatus: "loading", historyStatus: demo ? "error" : "idle" });
+  data.signals = null;
+  // Extra, so the page doesn't wait for it and works without it.
+  if (!demo) fetchJSON(ENDPOINTS.signals, { fresh }).then((x) => { if (load.run === run) { data.signals = x; store.set((s) => ({ signalsVersion: s.signalsVersion + 1 })); } }).catch(() => {});
   const prices = demo ? Promise.reject(new Error("demo")) : loadPrices({ fresh });
   prices.catch(() => {}); // handled below, after the trades have rendered
   try {

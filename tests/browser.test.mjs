@@ -58,6 +58,23 @@ test("every tab renders real data", () => visit("", async (page) => {
   assert.equal(await page.locator("#view-performance tbody tr").count(), 25);
 }));
 
+test("buy signals show the list and its track record, and survive a missing file", async () => {
+  await visit("", async (page) => {
+    await loaded(page);
+    await page.waitForSelector(".signals");
+    assert.equal(await page.locator(".signal").count(), 5);
+    assert.equal(await page.locator(".signals__record tbody tr").count(), 3);
+    assert.match(await page.locator(".signals__note").innerText(), /not advice to buy/);
+  });
+  const page = await browser.newPage();
+  await page.route("**/data/signals.json", (r) => r.abort());
+  await page.goto(base);
+  await loaded(page);
+  assert.equal(await page.locator("#view-overview .kpi").count(), 5);
+  assert.equal(await page.locator(".signals").count(), 0);
+  await page.close();
+});
+
 test("search, filters and links to a view", () => visit("#tab=trades", async (page) => {
   await loaded(page);
   await page.keyboard.press("/");

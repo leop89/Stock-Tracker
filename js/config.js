@@ -1,6 +1,6 @@
 // All tunable numbers and endpoints in one place.
 
-export const APP_VERSION = "2.4.0";
+export const APP_VERSION = "2.5.0";
 
 export const SITE_URL = "https://leop89.github.io/Stock-Tracker/";
 
@@ -11,6 +11,7 @@ export const ENDPOINTS = {
   roster: "./data/roster.json",
   prices: "./data/prices.json",
   history: "./data/history.json",
+  signals: "./data/signals.json",
   yahooPage: "https://finance.yahoo.com/quote/",
   congressMember: (slug, bioguide) => `https://www.congress.gov/member/${slug}/${bioguide}`
 };
@@ -30,8 +31,8 @@ export const RULES = {
   lateFilingDays: 45,
   /** Trades at or above this z-score of log(size) count as outliers. */
   outlierZ: 2,
-  consensusWindowDays: 90,
-  consensusMinMembers: 2,
+  /** The "Top 5 buy signals" list and its test (core/signals.js). */
+  signals: { count: 5, windowDays: 90, minBuyers: 2, maxTradeAgeDays: 60, testFromYear: 2015, holdMonths: [3, 6, 12], mainHold: 6 },
   /** Committee data is current-only, so older trades aren't matched against it. */
   overlapMaxAgeDays: 730,
   leaderboardMinBuys: 10,

@@ -9,7 +9,7 @@ import { tradeAreas } from "../js/data/areas.js";
 import { getDemoTrades, getDemoRoster } from "../js/data/demo.js";
 import { parseYahooChart } from "../js/data/prices.js";
 import {
-  enrich, summarize, topTickers, monthly, byParty, consensusBuys, closeOnOrAfter,
+  enrich, summarize, topTickers, monthly, byParty, closeOnOrAfter,
   tradePerformance, buildLeaderboard, sortRows, latestDate
 } from "../js/core/analytics.js";
 import { applyFilters, resolveRange, encodeState, decodeState, DEFAULT_FILTERS, activeFilterCount } from "../js/core/filters.js";
@@ -152,11 +152,7 @@ describe("analytics", () => {
     const inWindow = rows.filter((r) => r.date.slice(0, 7) >= m[0].ym && isBuy(r.type)).reduce((s, r) => s + r.amount, 0);
     assert.ok(Math.abs(m.reduce((s, x) => s + x.buy, 0) - inWindow) < 1e-6);
   });
-  test("byParty and consensusBuys", () => {
-    assert.ok(byParty(rows).length >= 2);
-    const cons = consensusBuys(rows, anchor, 90, 2);
-    assert.ok(cons.every((c) => c.memberCount >= 2));
-  });
+  test("byParty", () => assert.ok(byParty(rows).length >= 2));
   test("sortRows puts nulls last in both directions", () => {
     const data = [{ v: 2 }, { v: null }, { v: 5 }];
     assert.deepEqual(sortRows(data, { key: "v", dir: 1 }).map((r) => r.v), [2, 5, null]);
@@ -377,6 +373,34 @@ test("House Clerk index: filing dates are read from the zipped XML", () => {
   const zip = Buffer.concat([a.local, b.local, a.central, b.central, end]);
   assert.deepEqual([...parseHouseIndex(unzipEntry(zip, ".xml").toString())], [["20004503", "2016-01-20"]]);
   assert.equal(unzipEntry(Buffer.from("not a zip, just some text here"), ".xml"), null);
+});
+
+import { rankSignals, testSignals, fundTickers, buildSignals } from "../js/core/signals.js";
+
+describe("buy signals", () => {
+  const mk = (member, ticker, o = {}) => ({ member, party: "D", chamber: "House", ticker, company: `${ticker} Inc`, side: 1, option: "", date: "2024-02-10", filed: "2024-02-20", amount: 8000, filing: "", late: false, overlap: [], ...o });
+  const list = (rows, asOf = "2024-02-29") => rankSignals(rows, asOf, fundTickers(rows)).map((g) => [g.ticker, g.net]);
+  test("ranks by members buying minus members selling, then by dollars", () => {
+    const rows = [mk("A", "TWO"), mk("B", "TWO"), mk("A", "BIG", { amount: 1e6 }), mk("B", "BIG"), mk("A", "THREE"), mk("B", "THREE"), mk("C", "THREE"), mk("A", "ONE"), mk("A", "ONE"),
+      mk("A", "SOLD"), mk("B", "SOLD"), mk("C", "SOLD", { side: -1 }), mk("D", "SOLD", { side: -1 })];
+    assert.deepEqual(list(rows), [["THREE", 3], ["BIG", 2], ["TWO", 2]]); // one buyer, or as many sellers: not a signal
+  });
+  test("ignores options, funds, stale trades and anything not yet public", () => {
+    const two = (t, o) => [mk("A", t, o), mk("B", t, o)];
+    assert.deepEqual(list([...two("OPT", { option: "Call" }), ...two("SPY", { company: "SPDR S&P 500 ETF Trust" }), ...two("OLD", { filed: "2023-10-01", date: "2023-09-20" }), ...two("LATE", { date: "2022-01-01" }), ...two("NEXT", { filed: "2024-03-01" }), ...two("OK")]), [["OK", 2]]);
+  });
+  test("the test buys at month end with only what was public, and compares with the S&P", () => {
+    const D = (iso) => Date.parse(`${iso}T00:00:00Z`) / 86400000;
+    const bench = { t: ["2024-01-31", "2024-02-29", "2024-03-29", "2024-04-30", "2024-05-31", "2024-06-28"].map(D), c: [90, 100, 105, 110, 110, 110] };
+    const history = { OK: { t: [D("2024-02-21"), D("2024-06-28")], c: [10, 15], m0: 2024 * 12 + 1, m: [10, 12, 13, 15, 15] } };
+    const rows = [mk("A", "OK"), mk("B", "OK")];
+    const r = testSignals(rows, { history, bench, funds: new Set(), hold: 3, fromMonth: 2024 * 12 });
+    assert.equal(r.months, 1); // January: not public yet
+    assert.ok(Math.abs(r.average - (1.5 - 1.1)) < 1e-9);
+    assert.equal(r.picksAhead, 1);
+    const out = buildSignals(rows, { history, prices: { SPY: bench }, today: "2024-03-05" });
+    assert.deepEqual([out.picks[0].ticker, out.picks[0].since, out.picks[0].buyers.length], ["OK", 0.5, 2]);
+  });
 });
 
 describe("copying trades", () => {

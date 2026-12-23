@@ -3,7 +3,7 @@ import { icon } from "../icons.js";
 import * as C from "../components.js";
 import { monthlyChart, monthlyTable } from "../charts.js";
 import { fmtMoney, fmtInt, fmtDate, fmtMonth, fmtPct, plural } from "../../lib/format.js";
-import { RULES } from "../../config.js";
+import { renderSignals } from "./signals.js";
 
 const PARTY_NAME = { D: "Democrats", R: "Republicans", I: "Independents", "N/A": "Unknown party" };
 
@@ -52,24 +52,6 @@ function partyCard(parties) {
   </section>`;
 }
 
-function consensusCard(items, anchor) {
-  return html`<section class="card" aria-labelledby="cons-title" style="margin-bottom:var(--space-4)">
-    <div class="card__head"><div><h2 class="card__title" id="cons-title">${icon("trend", { size: 15 })}Consensus buys</h2>
-      <p class="card__sub">Tickers bought by ${RULES.consensusMinMembers} or more members in the ${RULES.consensusWindowDays} days to ${anchor ? fmtDate(anchor) : "—"}</p></div></div>
-    <div class="card__body">
-      ${items.length ? html`<div class="tiles">${items.slice(0, 6).map((c) => html`<div class="tile">
-        <div class="tile__top">${C.ticker(c.ticker)}<span class="tile__company" title="${c.company}">${c.company || ""}</span></div>
-        <div class="tile__stat"><strong>${plural(c.memberCount, "member")}</strong><span>${fmtMoney(c.volume)} bought</span></div>
-        <div class="tile__members">
-          <div class="avatars" aria-hidden="true">${c.memberList.slice(0, 4).map((m) => html`<span class="avatar avatar--${m.party.replace("/", "")}" title="${m.name}">${C.initials(m.name)}</span>`)}${c.memberCount > 4 ? html`<span class="avatar avatar--more">+${c.memberCount - 4}</span>` : ""}</div>
-          <span class="tile__names">${c.memberList.slice(0, 2).map((m) => m.name).join(", ")}${c.memberCount > 2 ? ` +${c.memberCount - 2}` : ""}</span>
-        </div>
-      </div>`)}</div>`
-      : C.empty({ iconName: "trend", title: "No clusters in this window", text: "Try a wider date range or fewer filters.", small: true })}
-    </div>
-  </section>`;
-}
-
 function topTable(top, { watchlist, sort }) {
   const max = Math.max(1, ...top.map((t) => t.volume));
   const columns = [
@@ -86,8 +68,9 @@ function topTable(top, { watchlist, sort }) {
 }
 
 export function renderOverview(ctx) {
-  const { summary, monthly, parties, consensus, top, anchor, chartWidth, chartMode, loading } = ctx;
+  const { summary, monthly, parties, top, chartWidth, chartMode, loading } = ctx;
   return html`
+    ${renderSignals(ctx)}
     ${kpis(summary, ctx)}
     <div class="grid-2">
       <section class="card" aria-labelledby="activity-title">
@@ -108,7 +91,6 @@ export function renderOverview(ctx) {
       </section>
       ${partyCard(parties)}
     </div>
-    ${consensusCard(consensus, anchor)}
     <section class="card" aria-labelledby="top-title">
       <div class="card__head"><div><h2 class="card__title" id="top-title">${icon("trophy", { size: 15 })}Most traded</h2>
         <p class="card__sub">Top 20 by estimated dollar volume. Select a ticker to see only its trades.</p></div></div>

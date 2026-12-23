@@ -21,7 +21,8 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 
 ## Features
 
-- **Overview:** KPIs, monthly buy/sell activity (chart or table), buy and sell volume by party, consensus buys (tickers several members bought in the same window) and the 20 most-traded tickers.
+- **Top 5 buy signals:** the stocks with the most members buying minus selling in the last 90 days of disclosures, shown next to the list's own track record since 2015.
+- **Overview:** KPIs, monthly buy/sell activity (chart or table), buy and sell volume by party and the 20 most-traded tickers.
 - **Latest:** newly disclosed filings, newest first, with anything added since your last visit marked. Each one links to the official House or Senate document.
 - **Alerts:** Atom feeds for every new trade, for each member and for each recently traded ticker (`feeds/`). Star members and tickers, then copy their links or download the lot as one file for a feed reader.
 - **Trades explorer:** every filing, sortable and paginated. Filter by buys or sells, or show only unusually large trades. Each row shows the disclosure date and delay, a link to the official filing, committee overlap, return since the trade and trade-size score.
@@ -66,7 +67,7 @@ The browser and the job share the same normalizers (`js/data/normalize.js`, `js/
 - *Late* means disclosed more than 45 days after the trade (the STOCK Act limit).
 - *Committee overlap* fires when a ticker's industry falls in an area one of the member's **current** committees oversees. It's a heuristic lead, not evidence of wrongdoing.
 - *Size score* is a z-score of log(amount) across all filings. Logs are used because disclosed amounts are bucketed and heavy-tailed.
-- *Options* are labelled as calls or puts and left out of performance and consensus buys: a put is a bet against the stock.
+- *Options* are labelled as calls or puts and left out of performance and buy signals: a put is a bet against the stock.
 - *Performance* runs from the trade date's close to the latest close, compared with SPY over the same period. Members are ranked by their median buy (10 or more priced, in at least 5 stocks), because averages are swamped by a few huge winners. For sales, the edge is SPY minus the stock.
 
 ## Architecture
@@ -112,7 +113,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 60 unit tests (`npm test`) and 9 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- 63 unit tests (`npm test`) and 10 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) shows zero violations across overview, latest, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

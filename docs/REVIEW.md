@@ -175,3 +175,11 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - Some dead companies' symbols now belong to penny stocks, and a few quotes were corrupt (Paramount at $5.4 million a share). Implausible price series are now rejected.
 
 **Limits:** the total is a sum of dollars, so it depends heavily on a few winners. The tab shows the result without the best stock for that reason. About 13% of purchases can't be priced, mostly companies since bought or delisted, which flatters older records.
+
+---
+
+# v2.5: top 5 buy signals
+
+- One fixed rule (`js/core/signals.js`) picks today's list and is tested on every month since 2015 with only what was public then. The daily job writes both to `data/signals.json`.
+- The track record sits next to the list on purpose. About half the picks beat the S&P 500, which is close to chance, and people should see that before acting on it. A variant that ignored sellers tested better, but switching to it after seeing the results would have made the test meaningless.
+- It replaces the Consensus buys card, which showed nearly the same thing without subtracting sellers.

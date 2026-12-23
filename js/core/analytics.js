@@ -137,25 +137,6 @@ export function byParty(rows) {
   return Object.values(groups).filter((g) => g.n > 0).map((g) => ({ ...g, memberCount: g.members.size }));
 }
 
-/** Tickers bought by several members within the window ending at anchorISO. */
-export function consensusBuys(rows, anchorISO, windowDays = RULES.consensusWindowDays, minMembers = RULES.consensusMinMembers) {
-  if (!anchorISO) return [];
-  const from = addDays(anchorISO, -windowDays);
-  const map = new Map();
-  for (const r of rows) {
-    if (r.side !== 1 || r.option || r.date < from || r.date > anchorISO) continue;
-    let c = map.get(r.ticker);
-    if (!c) map.set(r.ticker, (c = { ticker: r.ticker, company: r.company, members: new Map(), volume: 0, last: "" }));
-    c.members.set(r.member, r.party);
-    c.volume += r.amount;
-    if (r.date > c.last) c.last = r.date;
-  }
-  return [...map.values()]
-    .filter((c) => c.members.size >= minMembers)
-    .sort((a, b) => b.members.size - a.members.size || b.volume - a.volume)
-    .map((c) => ({ ...c, memberCount: c.members.size, memberList: [...c.members].map(([name, party]) => ({ name, party })) }));
-}
-
 export function tickerStats(rows, ticker) {
   const s = { ticker, company: "", filings: 0, buys: 0, sells: 0, members: new Set(), volume: 0, last: "" };
   for (const r of rows) {

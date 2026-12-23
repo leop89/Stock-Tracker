@@ -21,6 +21,7 @@ import { SITE_URL, UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
 import { encodeFiling } from "../js/data/filings.js";
 import { enrich } from "../js/core/analytics.js";
+import { buildSignals } from "../js/core/signals.js";
 import { buildFeeds } from "../js/core/feeds.js";
 import { buildArchive } from "./build-archive.mjs";
 
@@ -220,6 +221,16 @@ async function writeFeeds() {
   return { count: feeds.size, changed };
 }
 
+/* ---------- Buy signals ---------- */
+async function writeSignals() {
+  const read = (f) => readJSON(join(DATA, f));
+  const roster = await read("roster.json");
+  const rows = enrich([...unpackTrades(await read("trades.json")), ...unpackTrades(await read("archive.json"))], { index: roster ? createRosterIndex(roster) : null });
+  const signals = buildSignals(rows, { history: (await read("history.json")).tickers, prices: (await read("prices.json")).tickers, today: new Date().toISOString().slice(0, 10) });
+  await writeJSON(join(DATA, "signals.json"), signals);
+  return { picks: signals.picks.map((p) => p.ticker).join(" ") };
+}
+
 /* ---------- Main ---------- */
 const meta = (await readJSON(join(DATA, "meta.json"))) ?? {};
 const status = {};
@@ -268,6 +279,14 @@ try {
 } catch (err) {
   status.feeds = { ok: false, error: err.message };
   log(`feeds FAILED: ${err.message}`);
+}
+
+try {
+  status.signals = { ok: true, ...(await writeSignals()) };
+  log(`signals: ${status.signals.picks}`);
+} catch (err) {
+  status.signals = { ok: false, error: err.message };
+  log(`signals FAILED: ${err.message}`);
 }
 
 await writeJSON(join(DATA, "meta.json"), { ...meta, lastRun: new Date().toISOString(), status });

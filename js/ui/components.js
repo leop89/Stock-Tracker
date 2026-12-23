@@ -7,7 +7,7 @@ import { filingUrl } from "../data/filings.js";
 import { AREA_LABELS } from "../data/areas.js";
 
 export const ticker = (t) =>
-  html`<button type="button" class="ticker" data-action="filter-ticker" data-ticker="${t}" data-hover-ticker="${t}" aria-label="${t}: filter to this ticker">${t}</button>`;
+  html`<button type="button" class="ticker" data-action="open-stock" data-ticker="${t}" data-hover-ticker="${t}" aria-label="${t}: chart and trades">${t}</button>`;
 
 export const member = (name) =>
   html`<button type="button" class="member" data-action="open-member" data-member="${name}">${name}</button>`;

@@ -1,7 +1,7 @@
 // Hand-rolled SVG charts (no dependencies). Thin marks, recessive grid, hover layer,
 // and a table alternative for every chart.
 import { html, raw } from "../lib/html.js";
-import { fmtMoney, fmtMonth, fmtInt, fmtUSD } from "../lib/format.js";
+import { fmtMoney, fmtMonth, fmtInt, fmtUSD, plural } from "../lib/format.js";
 
 function niceStep(max, targetTicks = 3) {
   if (max <= 0) return 1;
@@ -120,6 +120,62 @@ export function valueChart(data, { width = 1000, height = 280 } = {}) {
     <path class="line line-in" d="${path("invested")}"/><path class="line line-spy" d="${path("bench")}"/><path class="line line-you" d="${path("value")}"/>
     ${cols}
   </svg>`);
+}
+
+/** Price line with a triangle for each month's buys (below, pointing up) and sells (above, pointing down). */
+export function stockChart({ points, months }, { width = 640, height = 270 } = {}) {
+  const m = { top: 20, right: 12, bottom: 26, left: 52 };
+  const W = Math.max(300, Math.round(width)), H = height;
+  const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+  const prices = points.map((p) => p.price);
+  const hi = Math.max(...prices), lo = Math.min(...prices);
+  const pad = (hi - lo || hi) * 0.09;
+  const top = hi + pad, bottom = Math.max(0, lo - pad);
+  const d0 = points[0].day, d1 = points[points.length - 1].day;
+  const X = (day) => m.left + ((day - d0) / (d1 - d0)) * iw;
+  const Y = (v) => m.top + ih - ((v - bottom) / (top - bottom)) * ih;
+  const step = niceStep(top - bottom, 4);
+  const usd = (v) => (step < 1 ? `$${v.toFixed(2)}` : fmtUSD(v));
+  let grid = "";
+  for (let v = Math.ceil(bottom / step) * step; v <= top; v += step) grid += `<line x1="${m.left}" x2="${W - m.right}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.left - 8}" y="${Y(v) + 3.5}" text-anchor="end">${usd(v)}</text>`;
+  // One mark per month, or per few months when they'd otherwise overlap.
+  const span = Math.ceil(15 / (iw / months.length));
+  const marks = (key) => {
+    const out = [];
+    for (let i = 0; i < months.length; i += span) {
+      const group = months.slice(i, i + span).map((x) => x[key]).filter(Boolean);
+      if (group.length) out.push({ ...group[group.length >> 1], n: group.reduce((s, g) => s + g.n, 0) });
+    }
+    return out;
+  };
+  const bought = marks("buyAt"), sold = marks("sellAt");
+  const most = Math.max(1, ...bought.map((x) => x.n), ...sold.map((x) => x.n));
+  const tri = (at, up) => {
+    const r = 4 + 4.5 * Math.sqrt(at.n / most);
+    const x = X(at.day), y = Math.min(m.top + ih - r, Math.max(r, Y(at.price) + (up ? r + 5 : -r - 5)));
+    const k = up ? -1 : 1;
+    return `<path class="${up ? "tri-buy" : "tri-sell"}" d="M${x},${y + k * r}L${x - r},${y - k * r * 0.8}L${x + r},${y - k * r * 0.8}Z"/>`;
+  };
+  const labelAt = monthLabels(months, iw);
+  const cols = months.map((x, i) => {
+    const left = i ? (X(months[i - 1].day) + X(x.day)) / 2 : m.left;
+    const right = i < months.length - 1 ? (X(x.day) + X(months[i + 1].day)) / 2 : W - m.right;
+    const label = labelAt(x, i);
+    return `<g class="col" data-i="${i}"><rect class="hit" x="${left}" y="${m.top}" width="${Math.max(0, right - left)}" height="${ih}"/><g class="cross"><line x1="${X(x.day)}" x2="${X(x.day)}" y1="${m.top}" y2="${m.top + ih}"/><circle class="dot-you" cx="${X(x.day)}" cy="${Y(x.price)}" r="4"/></g>${label ? `<text x="${Math.min(Math.max(X(x.day), m.left + 8), W - 22)}" y="${H - 7}" text-anchor="middle">${label}</text>` : ""}</g>`;
+  }).join("");
+  const n = (k) => months.reduce((s, x) => s + x[k].length, 0);
+  return raw(`<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Price from ${usd(prices[0])} to ${usd(prices[prices.length - 1])}, with ${plural(n("buys"), "purchase")} and ${plural(n("sells"), "sale")} by members marked">
+    <g class="grid">${grid}</g><path class="line line-you" d="${points.map((p, i) => `${i ? "L" : "M"}${X(p.day).toFixed(1)},${Y(p.price).toFixed(1)}`).join("")}"/>${sold.map((x) => tri(x, false)).join("")}${bought.map((x) => tri(x, true)).join("")}${cols}
+  </svg>`);
+}
+
+const who = (list) => { const names = [...new Set(list.map((r) => r.member))]; return names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : ""); };
+
+export function stockTip(d) {
+  return html`<div class="chart-tip__title">${fmtMonth(d.ym)}</div>
+    <div class="chart-tip__row"><span class="key key--you"></span>Price<strong>$${d.price.toFixed(2)}</strong></div>
+    ${d.buys.length ? html`<div class="chart-tip__row"><span class="tri tri--buy"></span>${plural(d.buys.length, "buy")}</div><div class="chart-tip__names">${who(d.buys)}</div>` : ""}
+    ${d.sells.length ? html`<div class="chart-tip__row"><span class="tri tri--sell"></span>${plural(d.sells.length, "sell")}</div><div class="chart-tip__names">${who(d.sells)}</div>` : ""}`;
 }
 
 export function valueTip(d) {

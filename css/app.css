@@ -593,6 +593,18 @@ tr.is-outlier td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .chart .dot-you { fill: var(--accent); }
 .chart .dot-spy { fill: var(--text-3); }
 
+/* ---------- Stock page ---------- */
+.stock__price { display: flex; align-items: baseline; gap: 9px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.stock__price strong { font-size: 22px; font-weight: 660; letter-spacing: -0.02em; }
+.stock__price span { font-size: var(--text-sm); font-weight: 600; }
+.stock__note { color: var(--text-3); font-size: var(--text-xs); margin-top: 8px; }
+.chart .tri-buy { fill: var(--buy); } .chart .tri-sell { fill: var(--sell); }
+.chart .tri-buy, .chart .tri-sell { stroke: var(--bg-elevated); stroke-width: 1; pointer-events: none; }
+.tri { width: 0; height: 0; border-inline: 5px solid transparent; flex-shrink: 0; }
+.tri--buy { border-bottom: 9px solid var(--buy); } .tri--sell { border-top: 9px solid var(--sell); }
+.chart-tip__names { color: var(--text-3); font-size: var(--text-xs); max-width: 210px; margin: 0 0 3px 18px; white-space: normal; }
+.signals__live-title { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+
 /* ---------- About page ---------- */
 .prose { max-width: 760px; color: var(--text-2); line-height: 1.65; padding-bottom: var(--space-8); }
 .prose .page-title { color: var(--text); }
@@ -676,7 +688,7 @@ tr.is-outlier td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
   .data--compact .col-members, .data--compact .col-memberCount, .data--compact .col-net, .data--compact .col-last,
   .data--compact .col-chamber, .data--compact .col-n, .data--compact .col-stocks, .data--compact .col-ret, .data--compact .col-bench,
   .data--compact .col-company, .data--compact .col-beatRate, .data--compact .col-best, .data--compact .col-without,
-  .data--compact .col-filed, .data--compact .col-day, .data--compact .col-end, .data--compact .volbar__track { display: none; }
+  .data--compact .col-bought, .data--compact .col-sold, .data--compact .col-filed, .data--compact .col-day, .data--compact .col-end, .data--compact .volbar__track { display: none; }
   .data--compact th, .data--compact td { padding-inline: 8px; }
   .whatif__field, .whatif__who .input { width: 100%; }
   .data--compact .th-btn { white-space: normal; text-align: inherit; }
@@ -697,6 +709,9 @@ tr.is-outlier td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
   .data--cards td.col-date, .data--cards td.col-filed { font-size: var(--text-xs); color: var(--text-3); }
   .data--cards td.col-filed .cell-stack { flex-direction: row; align-items: center; gap: 5px; }
   .data--cards td.col-filed .cell-stack > span::before { content: "Disclosed "; }
+  .drawer__stock .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drawer__stock .kpi:last-child { grid-column: 1 / -1; }
+  .drawer .drawer__stock .data--cards tbody tr { grid-template-areas: "member member member amount" "type type . perf" "meta meta meta meta"; }
   .drawer .data--cards td.col-filed .cell-stack > span { display: none; }
   .drawer .data--cards td.col-filed small::after { content: " to disclose"; }
   .data--cards td.col-member .cell-stack { flex-direction: row; align-items: center; gap: 8px; }

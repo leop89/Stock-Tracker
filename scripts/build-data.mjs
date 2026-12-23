@@ -16,12 +16,12 @@ import { fileURLToPath } from "node:url";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
 import { compactRoster, createRosterIndex } from "../js/data/roster.js";
 import { parseYahooChart, thinHistory, copyHistory, copyDate, isImplausible, yahooSymbol } from "../js/data/prices.js";
-import { packTrades, unpackTrades, stampAdded, PACK_FORMAT } from "../js/data/archive.js";
+import { packTrades, unpackTrades, stampAdded, dropRefiled, PACK_FORMAT } from "../js/data/archive.js";
 import { SITE_URL, UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
 import { encodeFiling } from "../js/data/filings.js";
 import { enrich } from "../js/core/analytics.js";
-import { buildSignals } from "../js/core/signals.js";
+import { buildSignals, firstListed, liveRecord, SIGNAL_RULE } from "../js/core/signals.js";
 import { buildFeeds } from "../js/core/feeds.js";
 import { buildArchive } from "./build-archive.mjs";
 
@@ -89,7 +89,7 @@ async function buildTrades() {
     if (!rows.length || (total && page >= total)) { reachedCutoff = true; break; }
     await sleep(CONFIG.requestGapMs);
   }
-  const rows = normalizeCapitolTrades(raw).filter((t) => (t.filed || t.date) >= ARCHIVE_CUTOFF && (!t.filed || t.date <= t.filed));
+  const rows = dropRefiled(normalizeCapitolTrades(raw), (t) => t.member).filter((t) => (t.filed || t.date) >= ARCHIVE_CUTOFF && (!t.filed || t.date <= t.filed));
   if (rows.length < CONFIG.minTradesToPublish) throw new Error(`only ${rows.length} usable trades`);
   if (!reachedCutoff) throw new Error("ran out of pages before the archive cutoff");
   const prev = await readJSON(join(DATA, "trades.json"));
@@ -144,6 +144,8 @@ async function buildPrices(trades) {
   const datesOf = new Map([[RULES.benchmark, new Set()]]);
   const copyDatesOf = new Map([[RULES.benchmark, new Set()]]); // days a disclosure could be acted on
   let earliest = today;
+  // The live record needs the price on the day after each stock joined the top 5.
+  const joined = firstListed((await readJSON(join(DATA, "picks.json")))?.lists ?? []);
   for (const t of trades) {
     if (t.option || !(isBuy(t.type) || isSell(t.type)) || !/^[A-Z][A-Z.\-]*$/.test(t.ticker)) continue; // skip placeholder IDs like 3733Z
     if (!datesOf.has(t.ticker)) { datesOf.set(t.ticker, new Set()); copyDatesOf.set(t.ticker, new Set()); }
@@ -151,6 +153,7 @@ async function buildPrices(trades) {
     if (t.filed) copyDatesOf.get(t.ticker).add(copyDate(t.filed));
     if (t.date < earliest) earliest = t.date;
   }
+  for (const [t, date] of joined) copyDatesOf.get(t)?.add(copyDate(date));
   const tickers = {}, missing = {}, history = {};
   for (const t of datesOf.keys()) {
     if (prev.tickers?.[t]) tickers[t] = prev.tickers[t];
@@ -226,7 +229,17 @@ async function writeSignals() {
   const read = (f) => readJSON(join(DATA, f));
   const roster = await read("roster.json");
   const rows = enrich([...unpackTrades(await read("trades.json")), ...unpackTrades(await read("archive.json"))], { index: roster ? createRosterIndex(roster) : null });
-  const signals = buildSignals(rows, { history: (await read("history.json")).tickers, prices: (await read("prices.json")).tickers, today: new Date().toISOString().slice(0, 10) });
+  const today = new Date().toISOString().slice(0, 10);
+  const history = (await read("history.json")).tickers, prices = (await read("prices.json")).tickers;
+  const signals = buildSignals(rows, { history, prices, today });
+  // Keep every list as it was published; the live record is worked out from this file.
+  const log = (await read("picks.json")) ?? { lists: [] };
+  const now = signals.picks.map((p) => p.ticker), last = log.lists.at(-1);
+  if (now.length && last?.date !== today && last?.tickers.join() !== now.join()) {
+    log.lists.push({ date: today, rule: SIGNAL_RULE, tickers: now });
+    await writeJSON(join(DATA, "picks.json"), log);
+  }
+  signals.live = liveRecord(log.lists, { history, bench: prices[RULES.benchmark] });
   await writeJSON(join(DATA, "signals.json"), signals);
   return { picks: signals.picks.map((p) => p.ticker).join(" ") };
 }

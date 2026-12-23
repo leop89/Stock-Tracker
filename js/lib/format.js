@@ -61,7 +61,8 @@ export function fmtUSD(x, { sign = false } = {}) {
 
 export function fmtPct(x, digits = 1) {
   if (typeof x !== "number" || Number.isNaN(x)) return "—";
-  return `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(digits)}%`;
+  const s = Math.abs(x * 100).toFixed(digits);
+  return `${+s === 0 ? "" : x > 0 ? "+" : "−"}${s}%`;
 }
 
 export function fmtPts(x) {

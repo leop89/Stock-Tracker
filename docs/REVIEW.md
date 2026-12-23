@@ -183,3 +183,14 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - One fixed rule (`js/core/signals.js`) picks today's list and is tested on every month since 2015 with only what was public then. The daily job writes both to `data/signals.json`.
 - The track record sits next to the list on purpose. About half the picks beat the S&P 500, which is close to chance, and people should see that before acting on it. A variant that ignored sellers tested better, but switching to it after seeing the results would have made the test meaningless.
 - It replaces the Consensus buys card, which showed nearly the same thing without subtracting sellers.
+
+---
+
+# v2.6: stock pages, a live record, and fixes
+
+- **Stock pages.** Every ticker opens its price chart with members' trades marked, who trades it, and all its trades.
+- **Top 5 rule 2.** Each member's vote is 1 / √(stocks they traded in the window). Set before testing; the test came out about the same as rule 1 (roughly half the picks win), and it no longer depends mostly on one member.
+- **Live record.** Each published list is saved in `data/picks.json` and scored only on what happens afterwards.
+- **Back button.** Opening a tab, profile or stock page adds a browser history step, so Back returns to where you were instead of leaving the site.
+- **Data.** Old symbols follow the company when the name matches too (symbols get reused). A trade reported in more than one filing counts once.
+- **Checked and left alone:** repository growth. An early estimate of 630 MB a year was wrong: Git stores daily price changes as small differences, and a ten-day simulation added about 90 KB a day.

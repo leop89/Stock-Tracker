@@ -149,9 +149,11 @@ export async function buildArchive({ log = console.log, getJSON = null, roster =
   const index = roster ? createRosterIndex(roster) : null;
   const memberKey = (t) => index?.find(t.member, t.chamber)?.b ?? t.member;
   const parsed = mergeAmendments([...off, ...early]).map(normalizeOfficial);
-  const all = (capitol?.size ? fullerOf(parsed, dropRefiled([...capitol.values()].flat(), memberKey), memberKey) : parsed)
+  const merged = capitol?.size ? fullerOf(parsed, dropRefiled([...capitol.values()].flat(), memberKey), memberKey) : parsed;
+  const all = dropRefiled(merged, memberKey)
     .filter((t) => t.date >= "2012-01-01" && t.ticker !== "--" && t.filed < ARCHIVE_CUTOFF)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  log(`trades reported in more than one filing: ${merged.length - dropRefiled(merged, memberKey).length} dropped`);
   log(`archive sources: ${off.length} official, ${early.length} early House, ${all.length} after merging amendments`);
   if (off.length < 20_000) throw new Error(`archive looks incomplete (${off.length})`);
   return { builtAt: new Date().toISOString(), cutoff: ARCHIVE_CUTOFF, earlyHouse: early.length, ...(capitol ? { capitolMembers: capitol.size } : {}), ...packTrades(all) };

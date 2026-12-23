@@ -103,6 +103,36 @@ test("profile opens, traps focus and closes; following drives the watchlist", ()
   await page.waitForFunction((n) => [...document.querySelectorAll("#view-latest .member")].every((m) => m.textContent === n), name);
 }));
 
+test("stock page: chart, range, Back, and moving on to a member", () => visit("", async (page) => {
+  await loaded(page);
+  await page.locator("#view-overview table .ticker").first().click();
+  await page.waitForSelector("#stockChart .line-you");
+  const ticker = await page.locator("#drawer-title").innerText();
+  assert.match(page.url(), /stock=/);
+  assert.ok(await page.locator("#stockChart .tri-buy").count() > 0);
+  await page.click("[data-action=set-stock-range][data-value='1y']");
+  await page.waitForFunction(() => document.querySelectorAll("#stockChart .col").length <= 14);
+  await page.locator("#drawerPanel .member").first().click();
+  await page.waitForFunction((t) => document.getElementById("drawer-title").textContent !== t, ticker);
+  await page.goBack();
+  await page.waitForFunction((t) => document.getElementById("drawer-title").textContent === t, ticker);
+  await page.goBack();
+  await page.waitForSelector("#drawer", { state: "hidden" });
+  assert.equal(await page.locator("#view-overview .kpi").count(), 5); // still on the site
+}));
+
+test("closing a page doesn't leave a dead Back step", () => visit("", async (page) => {
+  await loaded(page);
+  await page.click("#tab-trades");
+  await page.waitForSelector("#view-trades tbody .member");
+  await page.locator("#view-trades .member").first().click();
+  await page.waitForSelector("#drawer:not([hidden])");
+  await page.click(".drawer__close");
+  await page.waitForSelector("#drawer", { state: "hidden" });
+  await page.goBack();
+  await page.waitForFunction(() => document.getElementById("tab-overview").getAttribute("aria-selected") === "true");
+}));
+
 test("What if: pick a member, change the amount, share the link", () => visit("", async (page) => {
   let asked = 0;
   page.on("request", (r) => { if (r.url().includes("history.json")) asked++; });

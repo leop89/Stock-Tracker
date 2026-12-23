@@ -5,8 +5,9 @@ import { encodeFiling } from "./filings.js";
 import { isoToMs, sideOf, DAY_MS } from "../lib/format.js";
 
 /** 2 added filing links and first-seen times; 3-4 tell options and bonds apart from shares;
- * 5 has House filing dates before 2020 from the Clerk's index. */
-export const PACK_FORMAT = 5;
+ * 5 has House filing dates before 2020 from the Clerk's index;
+ * 6 follows renamed symbols and drops trades reported in more than one filing. */
+export const PACK_FORMAT = 6;
 
 /** Pack Trade[] into dictionaries + small arrays: about 5x smaller than plain objects. */
 export function packTrades(trades) {
@@ -112,19 +113,24 @@ export function fullerOf(a, b, memberKey) {
   });
 }
 
-/** Collapse a trade that was filed again on a later date (Trade rows, no document ids). */
+/**
+ * A trade reported again in a later or twin filing (an amendment, usually) counts once:
+ * keep the filing that lists it most often, and the first date it was disclosed.
+ */
 export function dropRefiled(trades, memberKey) {
   const map = new Map();
   for (const t of trades) {
     const k = [memberKey(t), t.ticker, t.option, t.date, t.type, t.amount].join("|");
     if (!map.has(k)) map.set(k, new Map());
-    const byDate = map.get(k);
-    if (!byDate.has(t.filed)) byDate.set(t.filed, []);
-    byDate.get(t.filed).push(t);
+    const docs = map.get(k), doc = `${t.filed}|${t.filing}`;
+    if (!docs.has(doc)) docs.set(doc, []);
+    docs.get(doc).push(t);
   }
-  return [...map.values()].flatMap((byDate) => {
-    const first = [...byDate.keys()].sort()[0];
-    const best = [...byDate.values()].reduce((x, y) => (y.length > x.length ? y : x));
+  return [...map.values()].flatMap((docs) => {
+    if (docs.size === 1) return [...docs.values()][0];
+    const list = [...docs.values()].sort((a, b) => (a[0].filed < b[0].filed ? -1 : 1));
+    const first = list.find((d) => d[0].filed)?.[0].filed ?? "";
+    const best = list.reduce((x, y) => (y.length > x.length ? y : x));
     return best.map((t) => makeTrade({ ...t, filed: first, delayDays: null }));
   });
 }

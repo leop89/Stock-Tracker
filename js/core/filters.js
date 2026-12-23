@@ -81,7 +81,7 @@ export const TABS = ["overview", "latest", "trades", "performance", "whatif"];
 const SIDES = ["all", "buy", "sell"];
 
 /** Serialize the shareable parts of state to a hash string (no leading #). */
-export function encodeState({ filters, tab, trades, member, whatif = {} }) {
+export function encodeState({ filters, tab, trades, member, stock = "", whatif = {} }) {
   const p = new URLSearchParams();
   if (tab !== "overview") p.set("tab", tab);
   for (const [k, def] of Object.entries(DEFAULT_FILTERS)) {
@@ -97,8 +97,11 @@ export function encodeState({ filters, tab, trades, member, whatif = {} }) {
   if (whatif.stake && whatif.stake !== 1000) p.set("stake", String(whatif.stake));
   if (whatif.exit) p.set("exit", "1");
   if (member) p.set("member", member);
+  if (stock) p.set("stock", stock);
   return p.toString();
 }
+
+const cleanTicker = (t) => (t || "").toUpperCase().replace(/[^A-Z0-9.$\-]/g, "").slice(0, 10);
 
 /** Parse a hash string into a validated state patch. Unknown or bad values fall back to defaults. */
 export function decodeState(hash) {
@@ -107,7 +110,7 @@ export function decodeState(hash) {
   const filters = {
     ...DEFAULT_FILTERS,
     q: (p.get("q") || "").slice(0, 80),
-    ticker: (p.get("ticker") || "").toUpperCase().replace(/[^A-Z0-9.\-]/g, "").slice(0, 10),
+    ticker: cleanTicker(p.get("ticker")),
     chamber: pick("chamber", ["all", "house", "senate"], "all"),
     party: pick("party", ["all", "D", "R", "I"], "all"),
     range: pick("range", ["all", "30d", "90d", "1y", "3y", "ytd", "custom"], "all"),
@@ -133,6 +136,7 @@ export function decodeState(hash) {
       stake: STAKES.includes(+p.get("stake")) ? +p.get("stake") : 1000,
       exit: p.get("exit") === "1"
     },
-    member: (p.get("member") || "").slice(0, 80)
+    member: (p.get("member") || "").slice(0, 80),
+    stock: p.get("member") ? "" : cleanTicker(p.get("stock"))
   };
 }

@@ -93,7 +93,7 @@ export function renderOverview(ctx) {
     </div>
     <section class="card" aria-labelledby="top-title">
       <div class="card__head"><div><h2 class="card__title" id="top-title">${icon("trophy", { size: 15 })}Most traded</h2>
-        <p class="card__sub">Top 20 by estimated dollar volume. Select a ticker to see only its trades.</p></div></div>
+        <p class="card__sub">Top 20 by estimated dollar volume. Select a ticker for its chart and trades.</p></div></div>
       <div class="card__body--flush">${loading ? C.table({ columns: Array.from({ length: 8 }, () => ({ label: "" })), rows: [], loading: true }) : topTable(top, ctx)}</div>
     </section>`;
 }

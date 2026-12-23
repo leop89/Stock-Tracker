@@ -3,6 +3,16 @@
 
 // Same company, new symbol: keep its history together (and priceable).
 const RENAMED = { FB: "META", SQ: "XYZ", ANTM: "ELV", BLL: "BALL", UTX: "RTX", CTL: "LUMN", WLTW: "WTW", PKI: "RVTY", ABC: "COR", "BROADCOM INC.": "AVGO" };
+// Symbols that other companies have since taken over (LB is LandBridge now, HCP was HashiCorp),
+// so these only apply when the company's name fits too.
+const RENAMED_IF = {
+  MMC: ["MRSH", /marsh/i], FLT: ["CPAY", /fleetcor|corpay/i], PEAK: ["DOC", /healthpeak/i], HCP: ["DOC", /^hcp|healthpeak/i],
+  BK: ["BNY", /new york mellon|\bbny\b/i], NCR: ["VYX", /\bncr\b/i], HRS: ["LHX", /harris/i], JEC: ["J", /jacobs/i],
+  SYMC: ["GEN", /symantec/i], NLOK: ["GEN", /norton/i], KORS: ["CPRI", /kors/i], COH: ["TPR", /coach/i], PCLN: ["BKNG", /priceline/i],
+  DWDP: ["DD", /dowdupont/i], TMK: ["GL", /torchmark/i], RE: ["EG", /everest/i], CDAY: ["DAY", /ceridian/i], ADS: ["BFH", /alliance data/i],
+  MYL: ["VTRS", /mylan|viatris/i], COG: ["CTRA", /cabot/i], FI: ["FISV", /fiserv/i], CBG: ["CBRE", /cbre/i], HCN: ["WELL", /welltower|health care reit/i],
+  GPS: ["GAP", /\bgap\b/i], HTA: ["HR", /healthcare trust/i], CTRP: ["TCOM", /ctrip/i], CHK: ["EXE", /chesapeake/i], LB: ["BBWI", /l brands|bath/i]
+};
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function describeOption(kind, strike, m, d, y) {
@@ -31,7 +41,7 @@ function optionInName(name, isOption) {
   return describeOption(kind === "call" ? "Call" : kind === "put" ? "Put" : "Option", kind && strike, date[1], date[2], date[3]);
 }
 
-function cleanTicker(raw) {
+function cleanTicker(raw, company) {
   let s = raw.replace("/", ".").replace(/^([A-Z]+)-([A-Z])$/, "$1.$2"); // BRK/B, BRK-B → BRK.B
   s = s.replace(/^([A-Z]+)-USD$/, "$$$1"); // coins are $BTC, so they can't be mistaken for the fund called BTC
   s = RENAMED[s] ?? s;
@@ -39,7 +49,8 @@ function cleanTicker(raw) {
   // Data-vendor IDs for notes and private stakes (8376923Z) aren't stocks. Nor is RILA:
   // it's a Prudential annuity that happens to share a real fund's symbol.
   if (!s || s === "N.A" || s === "NONE" || s === "RILA" || /^\d{4,}[A-Z]$/.test(s)) return "--";
-  return RENAMED[s] ?? s;
+  const [to, name] = RENAMED_IF[s] ?? [];
+  return to && name.test(company) ? to : RENAMED[s] ?? s;
 }
 
 const KEEP = new Set("ETF ETN LLC LP LLP PLC ADR ADS NV SA AG SE AB USA US UK REIT SPDR CBOE II III IV VI NASDAQ NYSE IBM KLA CME CSX AMD ASML MPLX DFA CSPC OGE UGI RTX TJX".split(" "));
@@ -66,7 +77,7 @@ export function identifyAsset(ticker, company, isOption = false) {
   const symbol = optionSymbol(raw);
   const name = String(company || "");
   return {
-    ticker: cleanTicker(symbol?.ticker ?? raw),
+    ticker: cleanTicker(symbol?.ticker ?? raw, name),
     company: tidyCompany(name),
     option: symbol?.option ?? optionInName(name, isOption)
   };

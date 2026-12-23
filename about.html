@@ -65,7 +65,7 @@
       <dt>Amount</dt><dd>Members report a range, not a figure. We use the midpoint, so $1,001 to $15,000 counts as about $8,000. Every dollar total on this site is an estimate.</dd>
       <dt>Disclosed late</dt><dd>Disclosed more than 45 days after the trade. 45 days is the STOCK Act's limit. House filing dates before April 2022 come from the House Clerk's own index.</dd>
       <dt>Committee overlap</dt><dd>The company's industry falls in an area overseen by one of the member's current committees. It's an automatic match on trades from the last two years. It's a lead worth checking, not evidence of wrongdoing.</dd>
-      <dt>Top buy signals</dt><dd>The five stocks with the most members buying, minus those selling. <a href="#signals">How it works</a></dd>
+      <dt>Top buy signals</dt><dd>The five stocks members are buying most, minus selling, with very active traders counting for less. <a href="#signals">How it works</a></dd>
       <dt>Size</dt><dd>How unusual a trade's size is next to every other trade here, on a log scale. 2σ or more is marked as unusually large.</dd>
       <dt>Since trade</dt><dd>How far the stock has moved from the trade date's close to the latest close, dividends included, and how that compares with an S&amp;P 500 fund (SPY) over the same days. For a sale, the comparison is reversed: selling a stock that then lagged counts as a good call.</dd>
       <dt>New</dt><dd>Added since your last visit. That date is kept only in your browser.</dd>
@@ -91,14 +91,15 @@
     </ul>
 
     <h2 id="signals">How the top 5 buy signals are picked</h2>
-    <p>For every company, we count the members who bought it and subtract those who sold it, using the last 90 days of disclosures. A company needs at least two buyers. Ties go to the one with more money put in. Funds, coins, options and trades more than about two months old when that window opened are left out. The list is the same for everyone and isn't changed by the filters.</p>
+    <p>For every company, we add up votes from members who bought it and subtract votes from members who sold it, using the last 90 days of disclosures. A member's vote is 1 divided by the square root of the number of stocks they traded in that time, so someone who trades 400 stocks counts for less than someone who trades four. A company needs at least two buyers. Ties go to the one with more money put in. Funds, coins, options and trades more than about two months old when that window opened are left out. The list is the same for everyone and isn't changed by the filters.</p>
     <p>The track record applies the same rule to the end of every month since 2015, using only trades that were public by then. It buys the top five, holds them, and compares the result with the S&amp;P 500. When reading it:</p>
     <ul>
       <li>If about half the picks beat the market, that's close to guessing. A positive average can come from a few big winners.</li>
       <li>The months overlap, so the results are less independent than their number suggests.</li>
       <li>Companies without prices, mostly ones since bought or shut down, are missing. That probably flatters the results.</li>
-      <li>We picked the rule before testing it and didn't tune it afterwards.</li>
+      <li>We set the rule before testing it and didn't adjust it to the results. It changed once, on December 23, 2026: until then every member counted equally, which let one very active trader decide most of the list. The new rule tests about the same.</li>
     </ul>
+    <p>The live record is the fairer test, because it only counts what happens after a list is published. Every list since December 23, 2026 is saved in the project's public files. Each stock is counted once, bought at the first market close after the day it joined the list, and held.</p>
     <p>The list describes what members disclosed. It doesn't know your finances or goals, and it isn't a recommendation to buy.</p>
 
     <h2 id="limits">What this can't tell you</h2>

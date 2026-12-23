@@ -1,6 +1,6 @@
 // All tunable numbers and endpoints in one place.
 
-export const APP_VERSION = "2.5.0";
+export const APP_VERSION = "2.6.0";
 
 export const SITE_URL = "https://leop89.github.io/Stock-Tracker/";
 

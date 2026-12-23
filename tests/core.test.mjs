@@ -216,7 +216,7 @@ describe("filters + URL state", () => {
   });
   test("state round-trips through the URL hash", () => {
     const state = {
-      tab: "trades", member: "Avery Holt",
+      tab: "trades", member: "Avery Holt", stock: "",
       filters: { ...DEFAULT_FILTERS, q: "lmt", chamber: "senate", range: "custom", from: "2025-01-01", to: "2025-06-30", late: true },
       trades: { side: "buy", outliers: true, page: 3 },
       whatif: { who: "Avery Holt", stake: 100, exit: true }
@@ -379,11 +379,14 @@ import { rankSignals, testSignals, fundTickers, buildSignals } from "../js/core/
 
 describe("buy signals", () => {
   const mk = (member, ticker, o = {}) => ({ member, party: "D", chamber: "House", ticker, company: `${ticker} Inc`, side: 1, option: "", date: "2024-02-10", filed: "2024-02-20", amount: 8000, filing: "", late: false, overlap: [], ...o });
-  const list = (rows, asOf = "2024-02-29") => rankSignals(rows, asOf, fundTickers(rows)).map((g) => [g.ticker, g.net]);
-  test("ranks by members buying minus members selling, then by dollars", () => {
-    const rows = [mk("A", "TWO"), mk("B", "TWO"), mk("A", "BIG", { amount: 1e6 }), mk("B", "BIG"), mk("A", "THREE"), mk("B", "THREE"), mk("C", "THREE"), mk("A", "ONE"), mk("A", "ONE"),
-      mk("A", "SOLD"), mk("B", "SOLD"), mk("C", "SOLD", { side: -1 }), mk("D", "SOLD", { side: -1 })];
-    assert.deepEqual(list(rows), [["THREE", 3], ["BIG", 2], ["TWO", 2]]); // one buyer, or as many sellers: not a signal
+  const list = (rows, asOf = "2024-02-29") => rankSignals(rows, asOf, fundTickers(rows)).map((g) => [g.ticker, +g.score.toFixed(3)]);
+  test("ranks by votes, where trading more stocks weakens a vote, then by dollars", () => {
+    // A trades 4 stocks (½ a vote each), B trades 1, C and D trade 1.
+    const rows = [mk("A", "X"), mk("B", "X"), mk("A", "Y"), mk("C", "Y", { amount: 1e6 }), mk("A", "ONE"), mk("A", "ONE"), mk("A", "SOLD"), mk("D", "SOLD", { side: -1 })];
+    assert.deepEqual(list(rows), [["Y", 1.5], ["X", 1.5]]); // ONE has one buyer; SOLD sold by a stronger vote
+    // Counting heads, BUSY would win: three busy members. Two focused ones outvote them.
+    const busy = ["P", "Q", "R"].flatMap((m) => ["BUSY", ...Array.from({ length: 24 }, (_, i) => `${m}${i}`)].map((t) => mk(m, t)));
+    assert.deepEqual(list([...busy, mk("S", "FOCUS"), mk("T", "FOCUS")]).map((x) => x[0]), ["FOCUS", "BUSY"]);
   });
   test("ignores options, funds, stale trades and anything not yet public", () => {
     const two = (t, o) => [mk("A", t, o), mk("B", t, o)];
@@ -401,6 +404,46 @@ describe("buy signals", () => {
     const out = buildSignals(rows, { history, prices: { SPY: bench }, today: "2024-03-05" });
     assert.deepEqual([out.picks[0].ticker, out.picks[0].since, out.picks[0].buyers.length], ["OK", 0.5, 2]);
   });
+});
+
+import { firstListed, liveRecord } from "../js/core/signals.js";
+import { stockTimeline, stockMembers } from "../js/core/stock.js";
+
+test("live record: each stock counts once, from the day after it joined the list", () => {
+  const D = (iso) => Date.parse(`${iso}T00:00:00Z`) / 86400000;
+  const lists = [{ date: "2027-01-04", tickers: ["A", "B"] }, { date: "2027-01-05", tickers: ["B", "C"] }];
+  assert.deepEqual([...firstListed(lists)], [["A", "2027-01-04"], ["B", "2027-01-04"], ["C", "2027-01-05"]]);
+  const bench = { t: ["2027-01-05", "2027-01-06", "2027-02-01"].map(D), c: [100, 100, 110] };
+  const history = { A: { t: [D("2027-01-05"), D("2027-02-01")], c: [10, 13] }, B: { t: [D("2027-01-05"), D("2027-02-01")], c: [10, 10] }, C: { t: [D("2027-01-06")], c: [5] } };
+  assert.deepEqual(liveRecord(lists, { history, bench }), { since: "2027-01-04", listed: 3, priced: 2, ahead: 1, average: 0.05 }); // +20 and −10 points
+  assert.equal(liveRecord([], { history, bench }), null);
+});
+
+describe("stock page", () => {
+  const D = (iso) => Date.parse(`${iso}T00:00:00Z`) / 86400000;
+  const mk = (member, date, side, amount = 1000) => ({ member, date, side, amount, option: "" });
+  test("joins month ends and daily closes, and marks trades by month", () => {
+    const rows = [mk("A", "2024-02-10", 1), mk("B", "2024-02-20", 1), mk("A", "2024-03-05", -1), { ...mk("A", "2024-03-05", 1), option: "Put" }];
+    const src = { history: { m0: 2024 * 12, m: [10, 12, 14] }, daily: { t: ["2024-02-12", "2024-03-05", "2024-03-15"].map(D), c: [11, 13, 14] } };
+    const { points, months } = stockTimeline(rows, src);
+    assert.deepEqual(points.map((p) => p.price), [10, 11, 12, 13, 14]);
+    assert.deepEqual(months.map((m) => [m.ym, m.price, m.buys.length, m.sells.length]), [["2024-01", 10, 0, 0], ["2024-02", 12, 2, 0], ["2024-03", 14, 0, 1]]);
+    assert.equal(months[2].sellAt.price, 13);
+    assert.equal(stockTimeline(rows, src, "2024-03-01").months.length, 1);
+    assert.equal(stockTimeline(rows, { history: undefined, daily: undefined }), null);
+    assert.deepEqual(stockMembers(rows).map((m) => [m.member, m.buys, m.sells]), [["A", 2, 1], ["B", 1, 0]]);
+  });
+});
+
+test("symbols follow renames only when the company matches", () => {
+  const t = (s, c) => identifyAsset(s, c).ticker;
+  assert.deepEqual([t("MMC", "Marsh & McLennan Companies, Inc."), t("BK", "The Bank of New York Mellon Corp"), t("HCP", "HCP, Inc."), t("HCP", "HashiCorp, Inc."), t("LB", "LandBridge Company LLC"), t("LB", "L Brands, Inc.")], ["MRSH", "BNY", "DOC", "HCP", "LB", "BBWI"]);
+});
+
+test("a trade reported in two filings counts once, but repeats within one filing stay", () => {
+  const mk = (filing, filed) => makeTrade({ member: "Jane Doe", chamber: "House", ticker: "AAA", date: "2024-01-02", filed, type: "buy", amount: 8000, filing });
+  const out = dropRefiled([mk("2024/1", "2024-02-01"), mk("2024/1", "2024-02-01"), mk("2024/2", "2024-02-01"), mk("2024/3", "2024-05-01")], (t) => t.member);
+  assert.deepEqual(out.map((t) => [t.filing, t.filed]), [["2024/1", "2024-02-01"], ["2024/1", "2024-02-01"]]);
 });
 
 describe("copying trades", () => {

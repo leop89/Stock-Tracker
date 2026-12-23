@@ -9,7 +9,7 @@ on:
     paths:
       - "scripts/**"
       - "js/data/**"
-      - "js/core/feeds.js"
+      - "js/core/**"
       - ".github/workflows/refresh-data.yml"
 
 permissions:

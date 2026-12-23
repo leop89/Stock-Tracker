@@ -19,18 +19,20 @@ import {
   enrich, latestDate, summarize, topTickers, monthly, byParty, tickerStats,
   memberYears, memberTopTickers, tradePerformance, buildLeaderboard, sortRows
 } from "./core/analytics.js";
+import { stockTimeline, stockMembers } from "./core/stock.js";
 import { indexSales, copyLots, copyTotals, copyTimeline, copyRanking } from "./core/copycat.js";
 import { DEFAULT_FILTERS, TABS, applyFilters, encodeState, decodeState } from "./core/filters.js";
 import { groupDisclosures, feedTickers, memberFeed, tickerFeed, opml, ALL_FEED } from "./core/feeds.js";
 import { icon } from "./ui/icons.js";
 import { openMenu, closeMenu, refreshMenu } from "./ui/menu.js";
 import { toast, setupHoverCard, trapFocus, releaseFocus } from "./ui/overlays.js";
-import { attachChartTips, monthlyTip, valueTip, sparkline } from "./ui/charts.js";
+import { attachChartTips, monthlyTip, valueTip, stockTip, sparkline } from "./ui/charts.js";
 import { renderFilterbar, partyMenu, dateMenu, moreMenu, sourceMenu, shortcutsMenu } from "./ui/views/filterbar.js";
 import { renderOverview } from "./ui/views/overview.js";
 import { renderLatest, alertsMenu } from "./ui/views/latest.js";
 import { renderTrades } from "./ui/views/trades.js";
 import { renderPerformance } from "./ui/views/performance.js";
+import { renderStock } from "./ui/views/stock.js";
 import { renderWhatIf } from "./ui/views/whatif.js";
 import { renderProfile, profilePerfSummary } from "./ui/views/drawer.js";
 
@@ -89,6 +91,7 @@ const store = createStore({
   historyStatus: "idle", // idle | loading | ready | error
   theme: savedTheme,
   chartMode: "chart",
+  stockRange: "all",
   latest: { shown: UI.latestPageSize, open: [] },
   loading: true,
   error: "",
@@ -290,32 +293,61 @@ function renderActiveView(s, rows) {
 
 function renderDrawer(s) {
   const drawer = $("drawer");
-  if (!s.member || s.loading) {
+  const panel = $("drawerPanel");
+  if ((!s.member && !s.stock) || s.loading) {
     if (!drawer.hidden) { drawer.hidden = true; document.body.style.overflow = ""; releaseFocus($("drawerPanel")); lastHTML.delete($("drawerPanel")); }
     return;
   }
+  const opening = drawer.hidden;
+  const subject = s.member ? `m:${s.member}` : `s:${s.stock}`;
+  if (opening) { drawer.hidden = false; document.body.style.overflow = "hidden"; trapFocus(panel); } // shown first, so the chart can measure it
+  if (s.member) renderMember(s, panel); else renderStockPage(s, panel);
+  if (opening || panel.dataset.subject !== subject) {
+    panel.dataset.subject = subject;
+    panel.scrollTop = 0;
+    panel.querySelector(".drawer__close")?.focus({ preventScroll: true });
+  }
+}
+
+const selectStock = memoize((ticker, rowsVersion) => {
+  const rows = sortRows(data.rows.filter((r) => r.ticker === ticker), { key: "date", dir: -1 });
+  return { rows, summary: summarize(rows), members: stockMembers(rows), company: rows.find((r) => r.company)?.company ?? "" };
+});
+
+function renderStockPage(s, panel) {
+  const t = s.stock;
+  const info = selectStock(t, s.rowsVersion);
+  const failed = s.priceStatus === "error" || s.historyStatus === "error";
+  const ready = s.priceStatus === "ready" && s.historyStatus === "ready";
+  const years = { "1y": 365, "3y": 1096 }[s.stockRange];
+  const from = years ? msToISO(Date.now() - years * DAY_MS) : "";
+  const timeline = ready ? stockTimeline(info.rows, { history: data.history[t], daily: data.prices[t] }, from) : null;
+  const rank = data.signals?.picks?.findIndex((p) => p.ticker === t) ?? -1;
+  const changed = patch(panel, renderStock({
+    ...info, ticker: t, timeline, chartStatus: failed ? "error" : ready ? "ready" : "loading", range: s.stockRange,
+    quote: recentQuote(data.prices?.[t]), width: panel.clientWidth - (panel.clientWidth > 600 ? 86 : 70),
+    watched: watchlist.has(t), hasFeed: selectFeedTickers(s.rowsVersion).has(t), signalRank: rank + 1, perfFor
+  }));
+  const wrap = changed && $("stockChart");
+  if (wrap) attachChartTips(wrap, (i) => timeline.months[i], stockTip);
+}
+
+function renderMember(s, panel) {
   const rows = sortRows(data.rows.filter((r) => r.member === s.member), { key: "date", dir: -1 });
   const leg = data.index?.find(s.member, rows[0]?.chamber) ?? null;
   const recentBuys = rows.filter((r) => r.side === 1).slice(0, 25);
-  const opening = drawer.hidden;
-  patch($("drawerPanel"), renderProfile({
+  patch(panel, renderProfile({
     name: s.member, rows, summary: summarize(rows), leg,
     committees: data.index?.committees(leg) ?? [], hasCommittees: s.hasCommittees, isFollowed: following.has(s.member),
     years: memberYears(rows), topTickers: memberTopTickers(rows, 6), perfFor,
     perfSummary: profilePerfSummary(recentBuys.map(perfFor))
   }));
-  if (opening) {
-    drawer.hidden = false;
-    document.body.style.overflow = "hidden";
-    trapFocus($("drawerPanel"));
-    $("drawerPanel").querySelector(".drawer__close")?.focus({ preventScroll: true });
-  }
 }
 
 function render(s) {
   const { rows, counts } = s.loading ? { rows: [], counts: null } : filtered();
   const view = { latest: "Latest", trades: "Trades", performance: "Performance", whatif: "What if you'd copied them?" }[s.tab];
-  document.title = [s.member || view, "Congressional Stock Tracker"].filter(Boolean).join(" · ");
+  document.title = [s.member || s.stock || view, "Congressional Stock Tracker"].filter(Boolean).join(" · ");
   renderHeader(s);
   renderNotice(s);
   patch($("filterbar"), renderFilterbar({ filters: s.filters, anchor: data.anchor, counts, rosterReady: s.hasCommittees }));
@@ -329,20 +361,39 @@ function render(s) {
    URL sync
    ====================================================================== */
 let lastHash = location.hash.replace(/^#/, "");
+let shownPlace = { tab: initial.tab, panel: initial.member || initial.stock };
 function syncURL(s) {
   const hash = encodeState(s);
+  const panel = s.member || s.stock;
+  const opened = panel && panel !== shownPlace.panel;
+  const moved = opened || s.tab !== shownPlace.tab; // a new place, so Back should return from it
+  shownPlace = { tab: s.tab, panel };
   if (hash === lastHash) return;
   lastHash = hash;
-  try { history.replaceState(null, "", hash ? `#${hash}` : location.pathname + location.search); } catch { /* sandboxed */ }
+  const url = hash ? `#${hash}` : location.pathname + location.search;
+  try {
+    if (moved) history.pushState({ panel: !!panel }, "", url);
+    else history.replaceState(history.state, "", url);
+  } catch { /* sandboxed */ }
 }
-window.addEventListener("hashchange", () => {
+
+/** Close the profile or stock page; if opening it added a history entry, step back over it. */
+function closePanel() {
+  if (history.state?.panel) history.back();
+  else store.set({ member: "", stock: "" });
+}
+
+function followURL() {
   const next = location.hash.replace(/^#/, "");
   if (next === lastHash) return;
   lastHash = next;
   const d = decodeState(next);
   store.set((s) => ({ ...d, trades: { ...d.trades, sort: s.trades.sort }, whatif: { ...s.whatif, ...d.whatif } }));
+  shownPlace = { tab: d.tab, panel: d.member || d.stock };
   $("searchInput").value = d.filters.q;
-});
+}
+window.addEventListener("popstate", followURL);
+window.addEventListener("hashchange", followURL);
 
 /* ======================================================================
    Theme
@@ -392,9 +443,9 @@ async function load({ fresh = false, demo = false } = {}) {
   }
 }
 
-/** Copy-day prices are a separate 1 MB download, so only fetch them for the tab that needs them. */
+/** Copy-day prices are a separate 1 MB download, so only fetch them when something needs them. */
 async function ensureHistory(s) {
-  if (s.tab !== "whatif" || s.historyStatus !== "idle" || s.loading) return;
+  if ((s.tab !== "whatif" && !s.stock) || s.historyStatus !== "idle" || s.loading) return;
   const run = load.run;
   store.set({ historyStatus: "loading" });
   try {
@@ -553,7 +604,7 @@ const actions = {
     store.set((s) => ({ watchVersion: s.watchVersion + 1 }));
     toast(following.has(m) ? `Following ${m}` : `Unfollowed ${m}`, "star");
   },
-  "copy-member": (el) => { hover.hide(); store.set({ tab: "whatif", member: "" }); setWhatIf({ who: el.dataset.member, picksAll: false }); $("tab-whatif").scrollIntoView({ block: "center" }); },
+  "copy-member": (el) => { hover.hide(); store.set({ tab: "whatif", member: "", stock: "" }); setWhatIf({ who: el.dataset.member, picksAll: false }); $("tab-whatif").scrollIntoView({ block: "center" }); },
   "copy-everyone": () => { setWhatIf({ who: "" }); requestAnimationFrame(() => $("whoInput")?.focus()); },
   "set-stake": (el) => setWhatIf({ stake: +el.dataset.value }),
   "set-exit": (el) => setWhatIf({ exit: !!el.dataset.value }),
@@ -581,8 +632,11 @@ const actions = {
   "sort-trades": (el) => store.set((s) => ({ trades: { ...s.trades, sort: toggleSort(s.trades.sort, el.dataset.key), page: 1 } })),
   "sort-top": (el) => store.set((s) => ({ topSort: toggleSort(s.topSort, el.dataset.key) })),
   "sort-lb": (el) => store.set((s) => ({ lbSort: toggleSort(s.lbSort, el.dataset.key) })),
-  "open-member": (el) => { hover.hide(); store.set({ member: el.dataset.member }); },
-  "close-drawer": () => store.set({ member: "" }),
+  "open-member": (el) => { hover.hide(); store.set({ member: el.dataset.member, stock: "" }); },
+  "open-stock": (el) => { hover.hide(); store.set({ stock: el.dataset.ticker, member: "" }); },
+  "stock-trades": (el) => { $("searchInput").value = ""; store.set({ tab: "trades", stock: "" }); setFilters({ ...DEFAULT_FILTERS, ticker: el.dataset.ticker }); },
+  "set-stock-range": (el) => store.set({ stockRange: el.dataset.value }),
+  "close-drawer": closePanel,
   "toggle-chart-mode": () => store.set((s) => ({ chartMode: s.chartMode === "chart" ? "table" : "chart" })),
   "set-theme": (el) => {
     const theme = el.dataset.value;
@@ -660,11 +714,11 @@ $("searchInput").addEventListener("keydown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
-  if (e.key === "Escape" && store.get().member) { store.set({ member: "" }); return; }
+  if (e.key === "Escape" && (store.get().member || store.get().stock)) { closePanel(); return; }
   if (typing) return;
   if (e.key === "/") { e.preventDefault(); $("searchInput").focus(); $("searchInput").select(); }
   else if (e.key === "?") { e.preventDefault(); actions["show-shortcuts"](); }
-  else if (TABS[+e.key - 1] && !store.get().member) store.set({ tab: TABS[+e.key - 1] });
+  else if (TABS[+e.key - 1] && !store.get().member && !store.get().stock) store.set({ tab: TABS[+e.key - 1] });
 });
 
 // Re-render chart at the new width after resizes
@@ -677,6 +731,7 @@ window.addEventListener("resize", () => {
     lastWidth = window.innerWidth;
     lastHTML.delete($("view-overview"));
     lastHTML.delete($("view-whatif"));
+    lastHTML.delete($("drawerPanel"));
     render(store.get());
   }, 150);
 });

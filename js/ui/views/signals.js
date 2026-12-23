@@ -22,7 +22,7 @@ function pick(p, i, watchlist) {
   </li>`;
 }
 
-function trackRecord(record) {
+function trackRecord(record, live) {
   const r = record.find((x) => x.hold === S.mainHold) ?? record[0];
   if (!r) return "";
   const verdict = r.picksAhead < 0.45 ? "Most picks lost to the market" : r.picksAhead <= 0.55 ? "Each pick was about a coin flip" : "Most picks beat the market";
@@ -33,6 +33,7 @@ function trackRecord(record) {
     <table><caption class="sr-only">Past results of the top 5 list</caption>
       <thead><tr><th scope="col">Held for</th><th scope="col">Picks that beat it</th><th scope="col">Average gap</th></tr></thead>
       <tbody>${record.map((x) => html`<tr><td>${x.hold} months</td><td>${pct(x.picksAhead)}</td><td class="${signClass(x.average)}">${fmtPts(x.average)}</td></tr>`)}</tbody></table>
+    ${live ? html`<h3 class="signals__live-title">Live record</h3><p>${live.priced ? html`Since ${fmtDate(live.since)}, <strong>${fmtInt(live.ahead)} of ${plural(live.priced, "pick")}</strong> ${live.ahead === 1 && live.priced === 1 ? "is" : "are"} ahead of the S&amp;P 500, by <strong class="${signClass(live.average)}">${fmtPts(live.average)}</strong> on average.${live.priced < 20 ? " Too few to mean much yet." : ""}` : `Started ${fmtDate(live.since)}. Every list is saved, and results show here once there are new prices.`}</p>` : ""}
     <p class="signals__more"><a href="about.html#signals">How this works</a></p>
   </aside>`;
 }
@@ -49,10 +50,10 @@ export function renderSignals({ signals, watchlist }) {
   if (!signals?.picks?.length) return "";
   return html`<section class="card signals" aria-labelledby="signals-title">
     <div class="card__head"><div><h2 class="card__title" id="signals-title">${icon("trend", { size: 15 })}Top ${signals.picks.length} buy signals from Congress</h2>
-      <p class="card__sub">Stocks with the most members buying, minus those selling, in the ${S.windowDays} days of disclosures to ${fmtDate(signals.asOf)}. Not affected by the filters.</p></div></div>
+      <p class="card__sub">Stocks members are buying more than selling, in the ${S.windowDays} days of disclosures to ${fmtDate(signals.asOf)}. The more stocks a member trades, the less their vote counts. Not affected by the filters.</p></div></div>
     <div class="signals__body">
       <ol class="signals__list">${signals.picks.map((p, i) => pick(p, i, watchlist))}</ol>
-      ${trackRecord(signals.record)}
+      ${trackRecord(signals.record, signals.live)}
     </div>
     <p class="card__foot signals__note">${sameBuyer(signals.picks)}This is a summary of what members disclosed, not advice to buy. Some of these trades are over a month old, and prices have moved since.</p>
   </section>`;

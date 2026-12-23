@@ -21,7 +21,8 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 
 ## Features
 
-- **Top 5 buy signals:** the stocks with the most members buying minus selling in the last 90 days of disclosures, shown next to the list's own track record since 2015.
+- **Top 5 buy signals:** the stocks members are buying more than selling in the last 90 days of disclosures, with very active traders counting for less. Shown next to a test of the rule since 2015 and a live record of every list published (`data/picks.json`).
+- **Stock pages:** select any ticker for its price chart with members' buys and sells marked on it, who trades it, and every trade.
 - **Overview:** KPIs, monthly buy/sell activity (chart or table), buy and sell volume by party and the 20 most-traded tickers.
 - **Latest:** newly disclosed filings, newest first, with anything added since your last visit marked. Each one links to the official House or Senate document.
 - **Alerts:** Atom feeds for every new trade, for each member and for each recently traded ticker (`feeds/`). Star members and tickers, then copy their links or download the lot as one file for a feed reader.
@@ -113,7 +114,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 63 unit tests (`npm test`) and 10 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- 67 unit tests (`npm test`) and 12 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) shows zero violations across overview, latest, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

@@ -250,7 +250,7 @@ describe("areas", () => {
   });
 });
 
-import { packTrades, unpackTrades, normalizeOfficial, mergeAmendments } from "../js/data/archive.js";
+import { packTrades, unpackTrades, normalizeOfficial, mergeAmendments, fullerOf, dropRefiled } from "../js/data/archive.js";
 import { thinHistory } from "../js/data/prices.js";
 
 describe("archive", () => {
@@ -265,6 +265,14 @@ describe("archive", () => {
     const [t, ...rest] = mergeAmendments([raw("2", { filedAt: "2025-05-01", amountRange: { min: 15001, max: 50000 } }), typo]);
     assert.deepEqual([t.amountRange.min, t.filedAt, rest.length], [15001, "2024-02-01", 0]);
     assert.equal(mergeAmendments([raw("1"), raw("1"), raw("2")]).length, 2);
+  });
+  test("each member-month comes from the fuller source; refiled trades collapse", () => {
+    const t = (member, filed, ticker = "AAPL") => makeTrade({ member, filed, date: "2024-01-05", ticker, type: "buy", amount: 8000, chamber: "House" });
+    const key = (x) => x.member;
+    const out = fullerOf([t("A", "2024-02-01"), t("A", "2024-02-02", "MSFT"), t("B", "2024-02-01")], [t("A", "2024-02-01"), t("B", "2024-02-01"), t("B", "2024-02-01", "MSFT"), t("C", "2024-03-01")], key);
+    assert.deepEqual(["A", "B", "C"].map((m) => out.filter((x) => x.member === m).length), [2, 2, 1]);
+    const once = dropRefiled([t("A", "2024-02-01"), t("A", "2024-05-01")], key);
+    assert.deepEqual(once.map((x) => [x.filed, x.delayDays]), [["2024-02-01", 27]]);
   });
   test("renamed tickers merge", () => { assert.equal(normalizeOfficial(raw("1", { ticker: "FB" })).ticker, "META"); });
 });

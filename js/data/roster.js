@@ -59,7 +59,7 @@ export function displayName(leg) {
 }
 
 // Legal first names that share nothing with the name members go by.
-const LEGAL_NAMES = { "george kelly": "mike kelly", "deborah dingell": "debbie dingell", "timothy moore": "tim moore", "michael garcia": "mike garcia", "thomas udall": "tom udall", "suzanne lee": "susie lee", "none ashley hinson arenholz": "ashley hinson", "michael john gallagher": "mike gallagher" };
+const LEGAL_NAMES = { "george kelly": "mike kelly", "deborah dingell": "debbie dingell", "timothy moore": "tim moore", "michael garcia": "mike garcia", "thomas udall": "tom udall", "james scott": "austin scott", "suzanne lee": "susie lee", "none ashley hinson arenholz": "ashley hinson", "michael john gallagher": "mike gallagher" };
 
 /** "chris" ~ "christopher", "j" ~ "james" */
 const sameGiven = (a, b) => a === b || (a.length === 1 && b[0] === a) || (b.length === 1 && a[0] === b) || (a.length > 2 && b.length > 2 && (a.startsWith(b) || b.startsWith(a)));

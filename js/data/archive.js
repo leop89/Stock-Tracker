@@ -66,3 +66,41 @@ export function mergeAmendments(items) {
     return best.map((x) => ({ ...x, filedAt: list[0][0].filedAt }));
   });
 }
+
+/**
+ * Combine two sources that each miss some filings. For every member and filing month,
+ * use whichever source lists more trades, so gaps are filled without double counting.
+ */
+export function fullerOf(a, b, memberKey) {
+  const group = (rows) => {
+    const map = new Map();
+    for (const t of rows) {
+      const k = `${memberKey(t)}|${t.filed.slice(0, 7)}`;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(t);
+    }
+    return map;
+  };
+  const A = group(a), B = group(b);
+  return [...new Set([...A.keys(), ...B.keys()])].flatMap((k) => {
+    const x = A.get(k) ?? [], y = B.get(k) ?? [];
+    return y.length >= x.length ? y : x;
+  });
+}
+
+/** Collapse a trade that was filed again on a later date (Trade rows, no document ids). */
+export function dropRefiled(trades, memberKey) {
+  const map = new Map();
+  for (const t of trades) {
+    const k = [memberKey(t), t.ticker, t.date, t.type, t.amount].join("|");
+    if (!map.has(k)) map.set(k, new Map());
+    const byDate = map.get(k);
+    if (!byDate.has(t.filed)) byDate.set(t.filed, []);
+    byDate.get(t.filed).push(t);
+  }
+  return [...map.values()].flatMap((byDate) => {
+    const first = [...byDate.keys()].sort()[0];
+    const best = [...byDate.values()].reduce((x, y) => (y.length > x.length ? y : x));
+    return best.map((t) => makeTrade({ ...t, filed: first, delayDays: null }));
+  });
+}

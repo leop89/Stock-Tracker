@@ -4,15 +4,16 @@
 //   Senate 2012+ and House from Apr 2022: LuxAlgo/market-trackers-data (CC0)
 //   House 2020 - Apr 2022: House Stock Watcher, via a public copy
 //     (92% of rows match the official set exactly where they overlap)
-//   Members in Capitol Trades, about the last 3 years: replaced by Capitol Trades, which
-//     also covers filings scanned from paper (Ro Khanna's, for one) that parsers can't read
+//   About the last 3 years: also Capitol Trades, which covers filings scanned from paper
+//     (Ro Khanna's, for one) that parsers can't read. Neither source is complete, so each
+//     member-month uses whichever lists more trades
 //   House before 2020: TattooedHead/house-stock-watcher-data
 //     (rows are 97-99% accurate, but roughly half the trades are missing)
 import { gunzipSync } from "node:zlib";
 import { toISODate } from "../js/lib/format.js";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
 import { createRosterIndex } from "../js/data/roster.js";
-import { normalizeOfficial, packTrades, mergeAmendments } from "../js/data/archive.js";
+import { normalizeOfficial, packTrades, mergeAmendments, fullerOf, dropRefiled } from "../js/data/archive.js";
 import { ENDPOINTS, ARCHIVE_CUTOFF } from "../js/config.js";
 
 const RELEASES = "https://github.com/LuxAlgo/market-trackers-data/releases/download";
@@ -88,8 +89,7 @@ const usable = (x) => x.ticker && x.transactedAt && x.filedAt && x.transactedAt 
 
 /**
  * One-time import of Capitol Trades history, member by member (its unfiltered listing
- * stops after about 10,000 rows). Returns Map(bioguide → {from, rows}): `from` is the filing
- * date since which that member's record is complete.
+ * stops after about 10,000 rows). Returns Map(bioguide → Trade[]).
  */
 async function capitolHistory(getJSON, log) {
   const page = async (query, n) => {
@@ -103,7 +103,6 @@ async function capitolHistory(getJSON, log) {
     for (const r of rows) if (r._politicianId) seen.set(r._politicianId, (seen.get(r._politicianId) ?? 0) + 1);
   }
   const out = new Map();
-  let oldest = ARCHIVE_CUTOFF;
   for (const id of [...seen.keys()].sort((a, b) => seen.get(b) - seen.get(a))) {
     const raw = [];
     let total = 0;
@@ -121,14 +120,10 @@ async function capitolHistory(getJSON, log) {
       if (/filter/.test(err.message)) return new Map(); // nothing here can be trusted
       continue;
     }
-    const filed = raw.map((r) => toISODate(r.filingDate || r.pubDate)).filter(Boolean).sort();
-    if (!filed.length) continue;
-    if (filed[0] < oldest && raw.length >= total) oldest = filed[0];
-    out.set(id, { complete: raw.length >= total, first: filed[0], rows: normalizeCapitolTrades(raw).filter((t) => t.filed && t.date <= t.filed && t.filed < ARCHIVE_CUTOFF) });
+    if (raw.length < total) log(`  ${id}: got ${raw.length} of ${total}`);
+    out.set(id, normalizeCapitolTrades(raw).filter((t) => t.filed && t.date <= t.filed && t.filed < ARCHIVE_CUTOFF));
   }
-  // The site keeps a rolling window: complete members are covered from its start.
-  for (const m of out.values()) m.from = m.complete ? oldest : m.first;
-  log(`Capitol Trades history: ${out.size} members, back to ${oldest}, ${[...out.values()].reduce((n, m) => n + m.rows.length, 0)} trades`);
+  log(`Capitol Trades history: ${out.size} members, ${[...out.values()].flat().length} trades`);
   return out;
 }
 
@@ -137,11 +132,9 @@ export async function buildArchive({ log = console.log, getJSON = null, roster =
   const early = (await earlyHouse()).filter(usable);
   const capitol = getJSON && roster ? await capitolHistory(getJSON, log) : null;
   const index = roster ? createRosterIndex(roster) : null;
-  const parsed = mergeAmendments([...off, ...early]).map(normalizeOfficial).filter((t) => {
-    const m = capitol?.get(index?.find(t.member, t.chamber)?.b);
-    return !m || t.filed < m.from;
-  });
-  const all = [...parsed, ...[...(capitol?.values() ?? [])].flatMap((m) => m.rows)]
+  const memberKey = (t) => index?.find(t.member, t.chamber)?.b ?? t.member;
+  const parsed = mergeAmendments([...off, ...early]).map(normalizeOfficial);
+  const all = (capitol?.size ? fullerOf(parsed, dropRefiled([...capitol.values()].flat(), memberKey), memberKey) : parsed)
     .filter((t) => t.date >= "2012-01-01" && t.ticker !== "--" && t.filed < ARCHIVE_CUTOFF)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   log(`archive sources: ${off.length} official, ${early.length} early House, ${all.length} after merging amendments`);

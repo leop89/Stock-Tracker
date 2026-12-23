@@ -52,7 +52,7 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
 | 2020-Mar 2022 | Official filings | House Stock Watcher copy |
 | Apr 2022 on | Official filings, plus Capitol Trades for the members and years it covers | Same |
 
-Filings scanned from paper are only captured where Capitol Trades covers them. Sources are split by member and *filing* date so nothing is counted twice, and amended filings replace the originals. Tickers traded in the last 400 days are repriced daily, the rest about weekly. Many acquired or delisted companies have no price.
+Filings scanned from paper are only captured where Capitol Trades covers them. Each member-month uses whichever source lists more trades, so nothing is counted twice, and amended filings replace the originals. Tickers traded in the last 400 days are repriced daily, the rest about weekly. Many acquired or delisted companies have no price.
 
 The browser and the job share the same normalizers (`js/data/normalize.js`, `js/data/roster.js`), so the snapshot and the live fallback can't drift. If a source fails, the job keeps the previous snapshot rather than publishing an empty one.
 
@@ -79,7 +79,7 @@ js/
   core/               analytics + filters: pure functions, fully unit-tested
   ui/                 icons, components, menus, overlays, charts, views/*
 scripts/build-data.mjs  the scheduled data job
-tests/                node --test unit tests (41)
+tests/                node --test unit tests (42)
 ```
 
 Design decisions worth knowing:
@@ -95,7 +95,7 @@ Any static server works. ES modules don't load from `file://`.
 
 ```bash
 python3 -m http.server 8080     # then open http://localhost:8080
-npm test                        # 41 unit tests, Node 20+
+npm test                        # 42 unit tests, Node 20+
 node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 ```
 
@@ -106,7 +106,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 41 unit tests (`npm test`) run in CI on every push.
+- 42 unit tests (`npm test`) run in CI on every push.
 - An automated accessibility audit (axe-core) shows zero violations across overview, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

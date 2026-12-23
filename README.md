@@ -2,7 +2,7 @@
 
 Every stock trade disclosed by members of the U.S. House and Senate, with **late filings**, **committee overlap** and **performance against the S&P 500**. A fast, accessible, dependency-free web app that runs anywhere you can host static files.
 
-**Live site:** https://leop89.github.io/stock-tracker/
+**Live site:** https://leop89.github.io/Stock-Tracker/
 
 ![Overview, dark theme](docs/screenshots/overview-dark.png)
 

@@ -33,7 +33,7 @@ const CONFIG = {
   requestGapMs: 350
 };
 
-const UA = "Mozilla/5.0 (compatible; congressional-stock-tracker/2.0; +https://github.com/leop89/stock-tracker)";
+const UA = "Mozilla/5.0 (compatible; congressional-stock-tracker/2.0; +https://github.com/leop89/Stock-Tracker)";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 

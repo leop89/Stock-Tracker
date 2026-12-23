@@ -95,7 +95,7 @@ export function moreMenu({ theme, sourceKind }) {
       ? html`<button type="button" role="menuitem" class="menu__item" data-action="refresh">${icon("refresh", { size: 15 })}Try live data again</button>`
       : html`<button type="button" role="menuitem" class="menu__item" data-action="load-demo">${icon("layers", { size: 15 })}Explore with sample data</button>`}
     <button type="button" role="menuitem" class="menu__item" data-action="show-shortcuts">${icon("keyboard", { size: 15 })}Keyboard shortcuts<span class="menu__hint">?</span></button>
-    <a role="menuitem" class="menu__item" href="https://github.com/leop89/stock-tracker" target="_blank" rel="noopener noreferrer">${icon("github", { size: 15 })}Source on GitHub${icon("external", { size: 13, className: "menu__check" })}</a>`;
+    <a role="menuitem" class="menu__item" href="https://github.com/leop89/Stock-Tracker" target="_blank" rel="noopener noreferrer">${icon("github", { size: 15 })}Source on GitHub${icon("external", { size: 13, className: "menu__check" })}</a>`;
 }
 
 export function sourceMenu({ source, loading, rowCount, roster }) {

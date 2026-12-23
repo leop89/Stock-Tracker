@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { html, raw, escapeHTML } from "../js/lib/html.js";
 import { toISODate, parseAmount, fmtMoney, fmtPct, daysBetween, isBuy, isSell } from "../js/lib/format.js";
-import { makeTrade, normalizeHouse, normalizeCapitolTrades, cleanName } from "../js/data/normalize.js";
+import { makeTrade, normalizeCapitolTrades, cleanName } from "../js/data/normalize.js";
 import { createRosterIndex, compactRoster } from "../js/data/roster.js";
 import { tradeAreas } from "../js/data/areas.js";
 import { getDemoTrades, getDemoRoster } from "../js/data/demo.js";
@@ -64,14 +64,6 @@ describe("normalize", () => {
     assert.equal(t.ticker, "AAPL");
     assert.equal(t.type, "purchase");
     assert.equal(makeTrade({ date: "2024-02-01", filed: "2024-01-01" }).delayDays, null);
-  });
-  test("House rows drop entries without ticker or date", () => {
-    const rows = normalizeHouse([
-      { transaction_date: "2023-05-01", disclosure_date: "05/20/2023", representative: "Hon. A B", ticker: "MSFT", type: "purchase", amount: "$1,001 - $15,000" },
-      { transaction_date: "2023-05-01", representative: "Hon. A B", ticker: "--", type: "purchase", amount: "$1,001 - $15,000" }
-    ]);
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].delayDays, 19);
   });
   test("Capitol Trades rows map party, chamber and ticker exchange suffix", () => {
     const [t] = normalizeCapitolTrades([{
@@ -144,6 +136,8 @@ describe("analytics", () => {
     assert.equal(s.count, rows.length);
     assert.ok(s.buys + s.sells <= s.count);
     assert.equal(s.late, rows.filter((r) => r.late).length);
+    const d = rows.map((r) => r.delayDays).sort((a, b) => a - b);
+    assert.equal(s.medianDelay, d[d.length >> 1]);
   });
   test("topTickers is sorted by volume and ranked", () => {
     const top = topTickers(rows, 10);
@@ -182,17 +176,20 @@ describe("performance", () => {
     assert.equal(closeOnOrAfter(hist, "2024-07-01"), null);
   });
   test("tradePerformance: buys vs sells edge", () => {
-    const buy = tradePerformance({ date: "2024-01-02", type: "purchase" }, hist, bench);
+    const buy = tradePerformance({ date: "2024-01-02", side: 1 }, hist, bench);
     assert.ok(Math.abs(buy.ret - 0.5) < 1e-9 && Math.abs(buy.bench - 0.1) < 1e-9 && Math.abs(buy.edge - 0.4) < 1e-9);
-    const sell = tradePerformance({ date: "2024-01-02", type: "sale (full)" }, hist, bench);
+    const sell = tradePerformance({ date: "2024-01-02", side: -1 }, hist, bench);
     assert.ok(Math.abs(sell.edge + 0.4) < 1e-9);
   });
-  test("buildLeaderboard requires the minimum buys and ranks by excess", () => {
-    const e = (member, edge) => ({ row: { member, party: "D", chamber: "House" }, perf: { ret: 0.1 + edge, bench: 0.1, edge } });
-    const lb = buildLeaderboard([e("A", 0.1), e("A", 0.2), e("A", -0.1), e("B", 0.5), e("C", 0.0), e("C", 0.0), e("C", 0.3)], 3);
-    assert.deepEqual(lb.map((r) => r.member), ["C", "A"]);
-    assert.equal(lb[0].rank, 1);
-    assert.ok(Math.abs(lb[1].beatRate - 2 / 3) < 1e-9);
+  test("leaderboard ranks by the typical buy, so one huge winner can't carry it", () => {
+    const e = (member, edges) => edges.map((edge) => ({ row: { member, party: "D", chamber: "House" }, perf: { ret: 0.1 + edge, bench: 0.1, edge } }));
+    const lb = buildLeaderboard([...e("Steady", [0.1, 0.2, -0.1]), ...e("Lucky", [180, -0.2, -0.3]), ...e("Few", [0.5])], 3);
+    assert.deepEqual(lb.map((r) => [r.member, r.rank]), [["Steady", 1], ["Lucky", 2]]);
+    assert.ok(Math.abs(lb[0].beatRate - 2 / 3) < 1e-9);
+  });
+  test("corrupt quotes are ignored, not turned into million-percent returns", () => {
+    const bad = { t: hist.t, c: [6e-7, 6e-7, 21] };
+    assert.equal(tradePerformance({ date: "2024-01-02", side: 1 }, bad, bench), null);
   });
   test("parseYahooChart prefers adjusted closes and skips nulls", () => {
     const parsed = parseYahooChart({ chart: { result: [{ timestamp: [86400, 172800, 259200], indicators: { quote: [{ close: [1, 2, 3] }], adjclose: [{ adjclose: [0.9, null, 2.9] }] } }] } });
@@ -212,10 +209,12 @@ describe("filters + URL state", () => {
   });
   test("applyFilters combines conditions", () => {
     const f = { ...DEFAULT_FILTERS, chamber: "senate", late: true };
-    const out = applyFilters(rows, f, { anchor });
+    const { rows: out, counts } = applyFilters(rows, f, { anchor });
+    assert.equal(counts.late, out.length);
+    assert.equal(counts.overlap, applyFilters(rows, { ...f, late: false, overlap: true }, { anchor }).rows.length);
     assert.ok(out.length > 0 && out.every((r) => r.chamber === "Senate" && r.late));
-    assert.equal(applyFilters(rows, { ...DEFAULT_FILTERS, ticker: "LMT" }, { anchor }).every((r) => r.ticker === "LMT"), true);
-    const wl = applyFilters(rows, { ...DEFAULT_FILTERS, watch: true }, { anchor, watchlist: new Set(["AAPL"]) });
+    assert.equal(applyFilters(rows, { ...DEFAULT_FILTERS, ticker: "LMT" }, { anchor }).rows.every((r) => r.ticker === "LMT"), true);
+    const wl = applyFilters(rows, { ...DEFAULT_FILTERS, watch: true }, { anchor, watchlist: new Set(["AAPL"]) }).rows;
     assert.ok(wl.every((r) => r.ticker === "AAPL"));
   });
   test("state round-trips through the URL hash", () => {
@@ -288,7 +287,7 @@ describe("price bundle", () => {
   test("a stock that stopped trading is compared with the benchmark on its last day", () => {
     const dead = { t: h.t.slice(0, 50), c: h.c.slice(0, 50) };
     const iso = new Date(19000 * 86400000).toISOString().slice(0, 10);
-    assert.ok(Math.abs(tradePerformance({ date: iso, type: "buy" }, dead, h).edge) < 1e-9);
+    assert.ok(Math.abs(tradePerformance({ date: iso, side: 1 }, dead, h).edge) < 1e-9);
   });
 });
 
@@ -299,5 +298,25 @@ describe("former members", () => {
     assert.equal(idx.find("David A Perdue , Jr", "Senate").x, 1);
     assert.equal(idx.find("Mike Rogers", "House").b, "C1");
     assert.equal(idx.find("Old Timer", "House"), null);
+  });
+});
+
+describe("index.html", () => {
+  test("the CSP allows exactly the inline theme script, and every module is preloaded", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { createHash } = await import("node:crypto");
+    const page = await readFile(new URL("../index.html", import.meta.url), "utf8");
+    const inline = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => createHash("sha256").update(m[1]).digest("base64"));
+    assert.equal(inline.length, 1);
+    assert.ok(page.includes(`'sha256-${inline[0]}'`), `update the CSP hash to sha256-${inline[0]}`);
+    const seen = new Set();
+    const walk = async (url) => {
+      if (seen.has(url.href)) return;
+      seen.add(url.href);
+      for (const m of (await readFile(url, "utf8")).matchAll(/from "(\.[^"]+)"/g)) await walk(new URL(m[1], url));
+    };
+    const root = new URL("../", import.meta.url);
+    await walk(new URL("js/main.js", root));
+    for (const href of seen) assert.ok(page.includes(`modulepreload" href="${href.slice(root.href.length)}"`), `preload ${href}`);
   });
 });

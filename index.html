@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ym1gnscxeDq1GWMkFGMwHdx53/Ka9EMk3zxE9zX9KzQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Congressional Stock Tracker</title>
   <meta name="description" content="Every stock trade disclosed by members of the U.S. House and Senate, with late filings, committee overlap and performance against the S&P 500.">
@@ -11,9 +12,7 @@
   <meta property="og:description" content="Stock trades by members of Congress: late filings, committee overlap and performance vs the S&P 500.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;600;700&display=swap">
+  <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script>
     // Apply the saved theme before first paint to avoid a flash of the wrong theme.
     (function () {
@@ -26,7 +25,35 @@
   </script>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
+  <!-- Fetch every module and the data at once instead of discovering them one by one. -->
   <link rel="modulepreload" href="js/main.js">
+  <link rel="modulepreload" href="js/config.js">
+  <link rel="modulepreload" href="js/lib/html.js">
+  <link rel="modulepreload" href="js/lib/store.js">
+  <link rel="modulepreload" href="js/lib/format.js">
+  <link rel="modulepreload" href="js/data/sources.js">
+  <link rel="modulepreload" href="js/lib/net.js">
+  <link rel="modulepreload" href="js/data/archive.js">
+  <link rel="modulepreload" href="js/data/normalize.js">
+  <link rel="modulepreload" href="js/data/roster.js">
+  <link rel="modulepreload" href="js/data/areas.js">
+  <link rel="modulepreload" href="js/data/demo.js">
+  <link rel="modulepreload" href="js/data/prices.js">
+  <link rel="modulepreload" href="js/core/analytics.js">
+  <link rel="modulepreload" href="js/core/filters.js">
+  <link rel="modulepreload" href="js/ui/icons.js">
+  <link rel="modulepreload" href="js/ui/menu.js">
+  <link rel="modulepreload" href="js/ui/overlays.js">
+  <link rel="modulepreload" href="js/ui/charts.js">
+  <link rel="modulepreload" href="js/ui/views/filterbar.js">
+  <link rel="modulepreload" href="js/ui/views/overview.js">
+  <link rel="modulepreload" href="js/ui/components.js">
+  <link rel="modulepreload" href="js/ui/views/trades.js">
+  <link rel="modulepreload" href="js/ui/views/performance.js">
+  <link rel="modulepreload" href="js/ui/views/drawer.js">
+  <link rel="preload" href="data/trades.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/archive.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/roster.json" as="fetch" crossorigin>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -55,7 +82,7 @@
         </button>
       </label>
       <div class="header-actions">
-        <button type="button" id="refreshBtn" class="icon-btn" data-action="refresh" aria-label="Fetch live data" title="Fetch live data"></button>
+        <button type="button" id="refreshBtn" class="icon-btn" data-action="refresh" aria-label="Check for new data" title="Check for new data"></button>
         <button type="button" id="shareBtn" class="icon-btn header-hide-sm" data-action="copy-link" aria-label="Copy link to this view" title="Copy link to this view"></button>
         <button type="button" id="moreBtn" class="icon-btn" data-action="open-menu" data-menu="more" aria-haspopup="menu" aria-expanded="false" aria-label="More options" title="More options"></button>
       </div>

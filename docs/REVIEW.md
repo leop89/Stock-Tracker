@@ -107,3 +107,33 @@ Graded on the same rubric after QA; see the README for what's still open.
 - **The data sources are unofficial.** Capitol Trades' API is undocumented, and Yahoo's chart endpoint isn't a supported API. The scheduled snapshot makes the app resilient, but a production product would license a data feed or parse the official House/Senate filings directly.
 - **No end-to-end tests in CI.** The unit tests cover the analytics, but UI regressions are only caught by the manual QA script.
 - **Rendering re-creates HTML strings per region.** That's fine at this data size, but a larger app would want keyed DOM diffing, or a small framework once the UI grows further.
+
+
+---
+
+# v2.1 review: 65,000 trades later
+
+A second pass after the archive grew the data 20x. Measured in Chrome; "slow phone" is 4x CPU throttling.
+
+| | v2.0 | v2.1 |
+|---|---|---|
+| Ready to use, laptop | 0.82 s | 0.55 s |
+| Longest freeze while loading, slow phone | 735 ms | 324 ms |
+| Memory | 61 MB | 27 MB |
+| Third-party requests | Google Fonts, plus proxies as fallback | none |
+
+**Wrong results, fixed**
+- The leaderboard's #1 averaged +68,000,000% because of one corrupt Yahoo quote. Quotes under a cent are now ignored.
+- Ranking by *average* return let one early NVIDIA buy outweigh everything. Ranking is now by median, needs 10+ buys, and shows how many stocks they span.
+- "Sort by return" and the CSV's return column only covered rows already viewed. Every trade is now priced up front.
+- Two members carried the wrong party from the source data. The official roster now wins.
+- Trades were labelled "filings". One filing can hold many trades.
+
+**Reliability**
+- The daily job reported success even when trades failed to update. It now fails the run.
+- Live-data fallbacks went through public proxies that no longer work. Removed, along with the silent switch to sample data: a failed load now says so.
+- A Content-Security-Policy blocks any script or connection that isn't ours, and CSV exports are safe to open in spreadsheets.
+
+**Still open**
+- `data/` is committed daily, so the repository grows by roughly half a megabyte a day. Fine for years, but the history will eventually need trimming.
+- The UI checks in CI are syntax-only; the browser tests are run by hand.

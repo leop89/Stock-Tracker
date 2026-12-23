@@ -4,11 +4,12 @@ import * as C from "../components.js";
 import { fmtMoney, fmtInt, fmtDate, fmtPts } from "../../lib/format.js";
 import { AREA_LABELS } from "../../data/areas.js";
 import { ENDPOINTS, UI } from "../../config.js";
+import { median } from "../../core/analytics.js";
 import { normName } from "../../data/roster.js";
 
 const PARTY_NAME = { D: "Democrat", R: "Republican", I: "Independent" };
 
-export function renderProfile({ name, rows, summary, leg, committees, rosterStatus, years, topTickers, perfFor, perfSummary }) {
+export function renderProfile({ name, rows, summary, leg, committees, hasCommittees, years, topTickers, perfFor, perfSummary }) {
   const p = rows[0]?.party ?? leg?.p ?? "N/A";
   const chamber = rows[0]?.chamber ?? leg?.c ?? "";
   const partyCls = ["D", "R", "I"].includes(p) ? p : "NA";
@@ -17,7 +18,7 @@ export function renderProfile({ name, rows, summary, leg, committees, rosterStat
   const maxTick = Math.max(1, ...topTickers.map((t) => t.volume));
   const maxYear = Math.max(1, ...years.map((y) => y.buy + y.sell));
 
-  const committeeBody = rosterStatus === "loading" ? html`<span class="is-muted">Loading committee data…</span>`
+  const committeeBody = !hasCommittees ? html`<span class="is-muted">Committee data didn't load.</span>`
     : !leg ? html`<span class="is-muted">Couldn't be matched to a member of Congress, so committee data isn't available.</span>`
     : leg.x ? html`<span class="is-muted">Former member of Congress. Committee data covers current members only.</span>`
     : !committees.length ? html`<span class="is-muted">No full-committee assignments listed.</span>`
@@ -37,14 +38,14 @@ export function renderProfile({ name, rows, summary, leg, committees, rosterStat
       <button type="button" class="icon-btn drawer__close" data-action="close-drawer" aria-label="Close profile">${icon("x", { size: 18 })}</button>
     </div>
     <div class="drawer__body">
-      ${!rows.length ? C.empty({ iconName: "users", title: "No filings for this member in the loaded data" }) : html`
+      ${!rows.length ? C.empty({ iconName: "users", title: "No trades for this member in the loaded data" }) : html`
       <div class="kpis">
-        ${C.kpi({ label: "Filings", value: fmtInt(summary.count), sub: `${fmtDate(summary.first)} – ${fmtDate(summary.last)}` })}
+        ${C.kpi({ label: "Trades", value: fmtInt(summary.count), sub: `${fmtDate(summary.first)} – ${fmtDate(summary.last)}` })}
         ${C.kpi({ label: "Est. volume", value: fmtMoney(summary.volume), sub: `${fmtInt(summary.buys)} buys · ${fmtInt(summary.sells)} sells`,
           meter: summary.volume ? [{ share: summary.buyVol / summary.volume, color: "var(--buy)" }, { share: summary.sellVol / summary.volume, color: "var(--sell)" }] : null })}
         ${C.kpi({ label: "Buys vs S&P 500", value: perfSummary.value, tone: perfSummary.tone, sub: perfSummary.sub })}
-        ${C.kpi({ label: "Filed late", value: summary.known ? `${fmtInt(summary.late)} / ${fmtInt(summary.known)}` : "—", sub: summary.medianDelay === null ? "No filing dates" : `Median ${summary.medianDelay} days to file` })}
-        ${C.kpi({ label: "Committee overlap", value: rosterStatus === "ready" ? fmtInt(summary.overlap) : "…", sub: "trades in overseen areas" })}
+        ${C.kpi({ label: "Disclosed late", value: summary.known ? `${fmtInt(summary.late)} / ${fmtInt(summary.known)}` : "—", sub: summary.medianDelay === null ? "No disclosure dates" : `Median ${summary.medianDelay} days` })}
+        ${C.kpi({ label: "Committee overlap", value: hasCommittees ? fmtInt(summary.overlap) : "—", sub: "trades in overseen areas" })}
         ${C.kpi({ label: "Tickers", value: fmtInt(new Set(rows.map((r) => r.ticker)).size), sub: `Most traded: ${topTickers[0]?.ticker ?? "—"}` })}
       </div>
 
@@ -61,16 +62,16 @@ export function renderProfile({ name, rows, summary, leg, committees, rosterStat
       </div>
 
       <section class="drawer__section">
-        <h3>${icon("list", { size: 13 })}Recent filings${rows.length > shown.length ? ` · latest ${shown.length} of ${fmtInt(rows.length)}` : ""}</h3>
+        <h3>${icon("list", { size: 13 })}Recent trades${rows.length > shown.length ? ` · latest ${shown.length} of ${fmtInt(rows.length)}` : ""}</h3>
         <div class="card">${C.table({
-          caption: `Recent filings by ${name}`,
+          caption: `Recent trades by ${name}`,
           rows: shown,
           columns: [
             { key: "date", label: "Traded", render: (r) => fmtDate(r.date) },
             { key: "ticker", label: "Ticker", render: (r) => html`<span class="cell-row">${C.ticker(r.ticker)}${C.overlap(r)}</span>` },
             { key: "type", label: "Type", render: (r) => C.side(r.type) },
             { key: "amount", label: "Amount", num: true, render: (r) => fmtMoney(r.amount) },
-            { key: "delayDays", label: "Filed", num: true, render: (r) => C.filed(r) },
+            { key: "delayDays", label: "Disclosed", num: true, render: (r) => C.filed(r) },
             { key: "perf", label: "Since trade", num: true, render: (r) => C.perf(perfFor(r), r.type) }
           ]
         })}</div>
@@ -78,16 +79,13 @@ export function renderProfile({ name, rows, summary, leg, committees, rosterStat
     </div>`;
 }
 
-export function profilePerfSummary(entries) {
-  const done = entries.filter((e) => e.perf);
-  const pending = entries.filter((e) => e.perf === undefined).length;
-  if (!entries.length) return { value: "—", sub: "No purchases", tone: "" };
-  if (!done.length) return { value: pending ? "…" : "n/a", sub: pending ? "Pricing recent buys…" : "Prices unavailable", tone: "" };
-  const edge = done.reduce((s, e) => s + e.perf.edge, 0) / done.length;
-  const wins = done.filter((e) => e.perf.edge > 0).length;
-  return {
-    value: fmtPts(edge),
-    tone: edge >= 0 ? "is-pos" : "is-neg",
-    sub: `${Math.round((wins / done.length) * 100)}% of ${done.length} recent buys beat it${pending ? " · pricing…" : ""}`
-  };
+/** @param {(object|null|undefined)[]} perfs undefined = prices still loading, null = can't be priced */
+export function profilePerfSummary(perfs) {
+  if (!perfs.length) return { value: "—", sub: "No purchases", tone: "" };
+  if (perfs.includes(undefined)) return { value: "…", sub: "Loading prices", tone: "" };
+  const edges = perfs.filter(Boolean).map((p) => p.edge);
+  if (!edges.length) return { value: "n/a", sub: "Prices unavailable", tone: "" };
+  const typical = median(edges);
+  const wins = edges.filter((e) => e > 0).length;
+  return { value: fmtPts(typical), tone: typical >= 0 ? "is-pos" : "is-neg", sub: `Typical of last ${edges.length} · ${Math.round((wins / edges.length) * 100)}% beat it` };
 }

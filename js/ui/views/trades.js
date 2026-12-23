@@ -12,14 +12,14 @@ export function renderTrades({ page, total, pageCount, trades, watchlist, perfFo
   const end = Math.min(total, trades.page * page.size);
 
   const columns = [
-    { key: "date", label: "Traded", render: (r) => html`<span class="cell-row">${fmtDate(r.date)}${isFresh(r.date, now) ? html`<span class="flag flag--new">New</span>` : ""}</span>` },
+    { key: "date", label: "Traded", render: (r) => html`<span class="cell-row">${fmtDate(r.date)}${isFresh(r.filed, now) ? html`<span class="flag flag--new" title="Disclosed in the last ${RULES.freshDays} days">New</span>` : ""}</span>` },
     { key: "member", label: "Member", render: (r) => html`<span class="cell-row">${C.member(r.member)}${C.party(r.party)}</span>` },
     { key: "chamber", label: "Chamber", render: (r) => html`<span class="is-muted">${r.chamber}</span>` },
     { key: "ticker", label: "Ticker", render: (r) => html`<span class="cell-row">${C.star(r.ticker, watchlist.has(r.ticker))}${C.ticker(r.ticker)}${C.overlap(r)}</span>` },
     { key: "company", label: "Asset", render: (r) => html`<span class="asset" title="${r.company}">${r.company || "—"}</span>` },
     { key: "type", label: "Type", render: (r) => C.side(r.type) },
     { key: "amount", label: "Amount", num: true, title: "Midpoint of the disclosed range", render: (r) => fmtMoney(r.amount) },
-    { key: "delayDays", label: "Filed after", num: true, title: "Days from trade to disclosure. The STOCK Act limit is 45.", render: (r) => C.filed(r) },
+    { key: "delayDays", label: "Disclosed after", num: true, title: "Days from trade to disclosure. The STOCK Act limit is 45.", render: (r) => C.filed(r) },
     { key: "perf", label: "Since trade", num: true, title: "Stock move since the trade date, and the difference vs the S&P 500", render: (r) => C.perf(perfFor(r), r.type) },
     { key: "z", label: "Size", num: true, title: "How unusual the trade size is vs all filings (z-score of log amount)", render: (r) => C.zscore(r.z) }
   ];

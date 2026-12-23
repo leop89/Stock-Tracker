@@ -13,11 +13,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeTrade, normalizeCapitolTrades } from "../js/data/normalize.js";
+import { normalizeCapitolTrades } from "../js/data/normalize.js";
 import { compactRoster } from "../js/data/roster.js";
 import { parseYahooChart, thinHistory, yahooSymbol } from "../js/data/prices.js";
-import { unpackTrades } from "../js/data/archive.js";
-import { ENDPOINTS, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
+import { packTrades, unpackTrades } from "../js/data/archive.js";
+import { UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
 import { buildArchive } from "./build-archive.mjs";
 
@@ -76,7 +76,7 @@ async function buildTrades() {
   const stopBefore = addDays(ARCHIVE_CUTOFF, -10);
   let reachedCutoff = false;
   for (let page = 1; page <= CONFIG.tradePagesMax; page++) {
-    const json = await getJSON(`${ENDPOINTS.capitolTrades}?page=${page}&pageSize=100`);
+    const json = await getJSON(`${UPSTREAM.capitolTrades}?page=${page}&pageSize=100`);
     const rows = json?.data ?? [];
     raw.push(...rows);
     const total = json?.meta?.paging?.totalPages;
@@ -90,7 +90,7 @@ async function buildTrades() {
   if (!reachedCutoff) throw new Error("ran out of pages before the archive cutoff");
   const prev = await readJSON(join(DATA, "trades.json"));
   if (prev?.cutoff === ARCHIVE_CUTOFF && rows.length < prev.count * 0.8) throw new Error(`${rows.length} trades, down from ${prev.count}`);
-  await writeJSON(join(DATA, "trades.json"), { generatedAt: new Date().toISOString(), source: "capitoltrades.com", cutoff: ARCHIVE_CUTOFF, count: rows.length, rows });
+  await writeJSON(join(DATA, "trades.json"), { generatedAt: new Date().toISOString(), source: "capitoltrades.com", cutoff: ARCHIVE_CUTOFF, count: rows.length, ...packTrades(rows) });
   return rows;
 }
 
@@ -108,7 +108,7 @@ async function ensureArchive() {
 
 /* ---------- Roster ---------- */
 async function buildRoster() {
-  const base = ENDPOINTS.rosterBases[0];
+  const base = UPSTREAM.roster;
   const [legislators, committees, membership, historical] = await Promise.all(
     ["legislators-current.json", "committees-current.json", "committee-membership-current.json", "legislators-historical.json"].map((f) => getJSON(base + f))
   );
@@ -161,7 +161,7 @@ async function buildPrices(trades) {
       const first = t === RULES.benchmark ? earliest : dates.reduce((a, b) => (b < a ? b : a));
       const period1 = Math.floor((isoToMs(first) - 5 * DAY_MS) / 1000);
       try {
-        const hist = parseYahooChart(await getJSON(`${ENDPOINTS.yahooChart}${encodeURIComponent(yahooSymbol(t))}?period1=${period1}&period2=${Math.max(period2, period1 + 60 * 86400)}&interval=1d&events=div%2Csplit`, { retries: 2 }));
+        const hist = parseYahooChart(await getJSON(`${UPSTREAM.yahooChart}${encodeURIComponent(yahooSymbol(t))}?period1=${period1}&period2=${Math.max(period2, period1 + 60 * 86400)}&interval=1d&events=div%2Csplit`, { retries: 2 }));
         throttled = 0;
         if (!hist) { delete tickers[t]; missing[t] = today; continue; }
         tickers[t] = { f: today, ...thinHistory(hist, dates, t === RULES.benchmark ? Infinity : 22) };
@@ -212,7 +212,7 @@ try {
 
 if (!args.has("--skip-prices")) {
   try {
-    const recent = ((await readJSON(join(DATA, "trades.json")))?.rows ?? []).map(makeTrade);
+    const recent = unpackTrades(await readJSON(join(DATA, "trades.json")));
     const old = unpackTrades(await readJSON(join(DATA, "archive.json")));
     status.prices = { ok: true, ...(await buildPrices([...recent, ...old])) };
     log(`prices: ${status.prices.priced}/${status.prices.tickers} tickers priced, ${status.prices.fetched} fetched now`);
@@ -223,5 +223,8 @@ if (!args.has("--skip-prices")) {
 }
 
 await writeJSON(join(DATA, "meta.json"), { ...meta, lastRun: new Date().toISOString(), status });
-const anyOk = Object.values(status).some((s) => s.ok);
-process.exitCode = anyOk ? 0 : 1;
+// Fail the run (GitHub emails the owner) if anything went wrong, instead of quietly going
+// stale. The workflow still commits whatever did succeed.
+const failed = Object.entries(status).filter(([, v]) => !v.ok);
+for (const [name, v] of failed) console.log(`::error title=${name} not updated::${v.error}`);
+process.exitCode = failed.length ? 1 : 0;

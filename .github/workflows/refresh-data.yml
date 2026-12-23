@@ -24,20 +24,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Run unit tests
         run: npm test
 
       - name: Build data snapshots
+        id: build
         run: node scripts/build-data.mjs
 
       - name: Commit changes
         id: commit
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -53,7 +55,7 @@ jobs:
 
       # Commits made with GITHUB_TOKEN may not trigger a Pages build, so ask for one.
       - name: Republish site
-        if: steps.commit.outputs.changed == 'true'
+        if: ${{ !cancelled() && steps.commit.outputs.changed == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${{ github.repository }}/pages/builds"

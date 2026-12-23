@@ -35,21 +35,33 @@ export function resolveRange(filters, anchorISO) {
   return preset?.days ? { from: addDays(anchorISO, -preset.days + 1), to: anchorISO } : { from: "", to: "" };
 }
 
+/**
+ * One pass over the data: the rows that match, plus how many each toggle would match
+ * given every other filter (for the counts on the toggle chips).
+ */
 export function applyFilters(rows, filters, { anchor = "", watchlist = new Set() } = {}) {
   const { from, to } = resolveRange(filters, anchor);
+  const { party, ticker, watch, late, overlap } = filters;
+  const chamber = { house: "House", senate: "Senate" }[filters.chamber];
   const q = filters.q.trim().toLowerCase();
-  return rows.filter((r) => {
-    if (filters.chamber !== "all" && r.chamber.toLowerCase() !== filters.chamber) return false;
-    if (filters.party !== "all" && r.party !== filters.party) return false;
-    if (from && r.date < from) return false;
-    if (to && r.date > to) return false;
-    if (filters.ticker && r.ticker !== filters.ticker) return false;
-    if (filters.watch && !watchlist.has(r.ticker)) return false;
-    if (filters.late && !r.late) return false;
-    if (filters.overlap && !r.overlap.length) return false;
-    if (q && !(r.ticker.toLowerCase().includes(q) || r.member.toLowerCase().includes(q) || r.company.toLowerCase().includes(q))) return false;
-    return true;
-  });
+  const seen = new Map(); // names and companies repeat, so test each distinct string once
+  const has = (text) => { let hit = seen.get(text); if (hit === undefined) seen.set(text, (hit = text.toLowerCase().includes(q))); return hit; };
+  const out = [];
+  const counts = { watch: 0, late: 0, overlap: 0 };
+  for (const r of rows) {
+    if (chamber && r.chamber !== chamber) continue;
+    if (party !== "all" && r.party !== party) continue;
+    if (from && r.date < from) continue;
+    if (to && r.date > to) continue;
+    if (ticker && r.ticker !== ticker) continue;
+    if (q && !has(r.ticker) && !has(r.member) && !has(r.company)) continue;
+    const isWatched = watchlist.has(r.ticker), isOverlap = r.overlap.length > 0;
+    if (isWatched) counts.watch++;
+    if (r.late) counts.late++;
+    if (isOverlap) counts.overlap++;
+    if ((!watch || isWatched) && (!late || r.late) && (!overlap || isOverlap)) out.push(r);
+  }
+  return { rows: out, counts };
 }
 
 export function activeFilterCount(f) {

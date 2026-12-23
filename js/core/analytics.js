@@ -1,9 +1,10 @@
 // Pure analytics over Trade records. No DOM, no network: everything here is covered
 // by tests/analytics.test.mjs.
 import { RULES } from "../config.js";
-import { isBuy, isSell, isoToMs, addDays, DAY_MS } from "../lib/format.js";
+import { isoToMs, addDays, DAY_MS } from "../lib/format.js";
 import { tradeAreas } from "../data/areas.js";
 import { displayName } from "../data/roster.js";
+import { MIN_PRICE } from "../data/prices.js";
 
 /**
  * @typedef {import("../data/normalize.js").Trade & {
@@ -12,42 +13,50 @@ import { displayName } from "../data/roster.js";
  */
 
 /**
- * Attach derived fields: party, late flag, committee overlap and size z-score.
- * The z-score is computed on log10(amount) across the whole dataset: disclosure
- * amounts are bucketed and heavy-tailed, so raw-dollar z-scores only ever flag $1M+.
+ * Attach derived fields to freshly loaded trades: canonical member name, party, late
+ * flag, committee overlap and size z-score. Mutates and returns `trades` (copying 65,000
+ * objects doubled load time), so callers hand over ownership.
+ * The z-score is on log10(amount): disclosed amounts are bucketed and heavy-tailed, so
+ * raw-dollar z-scores only ever flag $1M+.
  * @returns {Row[]}
  */
-export function enrich(trades, { index = null, partyFallback = {} } = {}) {
-  const logs = trades.filter((t) => t.amount > 0).map((t) => Math.log10(t.amount));
-  const mean = logs.length ? logs.reduce((s, v) => s + v, 0) / logs.length : 0;
-  const sd = logs.length ? Math.sqrt(logs.reduce((s, v) => s + (v - mean) ** 2, 0) / logs.length) || 1 : 1;
+export function enrich(trades, { index = null } = {}) {
+  let n = 0, sum = 0, sq = 0;
+  for (const t of trades) if (t.amount > 0) { const l = Math.log10(t.amount); n++; sum += l; sq += l * l; }
+  const mean = n ? sum / n : 0;
+  const sd = n ? Math.sqrt(Math.max(0, sq / n - mean * mean)) || 1 : 1;
 
   const newest = latestDate(trades);
   const overlapFrom = newest ? addDays(newest, -RULES.overlapMaxAgeDays) : "";
+  const none = [];
+  const people = new Map();   // name|chamber → {leg, name, committees}
+  const overlaps = new Map(); // that key|ticker → overlap[]
 
-  return trades.map((t, id) => {
-    const leg = index?.find(t.member, t.chamber) ?? null;
-    const party = t.partyDirect !== "N/A" ? t.partyDirect : leg && leg.p !== "N/A" ? leg.p : partyFallback[t.member] ?? "N/A";
-    let overlap = [];
-    if (leg && t.date >= overlapFrom) {
-      const areas = tradeAreas(t);
-      if (areas.length) {
-        for (const c of index.committees(leg)) {
-          const hit = c.areas.filter((a) => areas.includes(a));
-          if (hit.length) overlap.push({ name: c.name, areas: hit });
-        }
+  trades.forEach((t, id) => {
+    const who = `${t.member}|${t.chamber}`;
+    let p = people.get(who);
+    if (!p) {
+      const leg = index?.find(t.member, t.chamber) ?? null;
+      people.set(who, (p = { leg, name: leg ? displayName(leg) : t.member, committees: leg ? index.committees(leg) : none }));
+    }
+    let overlap = none;
+    if (p.committees.length && t.date >= overlapFrom) {
+      const key = `${who}|${t.ticker}`;
+      overlap = overlaps.get(key);
+      if (!overlap) {
+        const areas = tradeAreas(t);
+        overlap = p.committees.map((c) => ({ name: c.name, areas: c.areas.filter((a) => areas.includes(a)) })).filter((c) => c.areas.length);
+        overlaps.set(key, overlap);
       }
     }
-    return {
-      ...t,
-      member: leg ? displayName(leg) : t.member, // merges name variants across sources
-      id,
-      party,
-      late: typeof t.delayDays === "number" && t.delayDays > RULES.lateFilingDays,
-      overlap,
-      z: t.amount > 0 ? (Math.log10(t.amount) - mean) / sd : 0
-    };
+    t.id = id;
+    t.member = p.name; // merges name variants across sources
+    t.party = p.leg && p.leg.p !== "N/A" ? p.leg.p : t.partyDirect; // the roster beats the source, which mislabels some members
+    t.late = t.delayDays !== null && t.delayDays > RULES.lateFilingDays;
+    t.overlap = overlap;
+    t.z = t.amount > 0 ? (Math.log10(t.amount) - mean) / sd : 0;
   });
+  return trades;
 }
 
 export function latestDate(rows) {
@@ -58,21 +67,22 @@ export function latestDate(rows) {
 
 export function summarize(rows) {
   const members = new Set();
-  const delays = [];
+  const delays = []; // delays[d] = how many trades took d days (a histogram, so no sort)
   let known = 0, late = 0, overlap = 0, buys = 0, sells = 0, buyVol = 0, sellVol = 0, first = "", last = "";
   for (const r of rows) {
     members.add(r.member);
-    if (typeof r.delayDays === "number") { known++; delays.push(r.delayDays); if (r.late) late++; }
+    if (typeof r.delayDays === "number") { known++; delays[r.delayDays] = (delays[r.delayDays] ?? 0) + 1; if (r.late) late++; }
     if (r.overlap?.length) overlap++;
-    if (isBuy(r.type)) { buys++; buyVol += r.amount; } else if (isSell(r.type)) { sells++; sellVol += r.amount; }
+    if (r.side === 1) { buys++; buyVol += r.amount; } else if (r.side === -1) { sells++; sellVol += r.amount; }
     if (r.date && (!first || r.date < first)) first = r.date;
     if (r.date > last) last = r.date;
   }
-  delays.sort((a, b) => a - b);
+  let medianDelay = null;
+  if (known) for (let d = 0, below = 0; ; d++) if ((below += delays[d] ?? 0) > known >> 1) { medianDelay = d; break; }
   return {
     count: rows.length, members: members.size, known, late,
     lateShare: known ? late / known : null,
-    medianDelay: known ? delays[known >> 1] : null,
+    medianDelay,
     overlap, buys, sells, buyVol, sellVol, volume: buyVol + sellVol, first, last
   };
 }
@@ -85,7 +95,7 @@ export function topTickers(rows, limit = 20) {
     if (!h) map.set(r.ticker, (h = { ticker: r.ticker, company: r.company, members: new Set(), buys: 0, sells: 0, buyVol: 0, sellVol: 0, volume: 0, last: "" }));
     h.members.add(r.member);
     if (!h.company && r.company) h.company = r.company;
-    if (isBuy(r.type)) { h.buys++; h.buyVol += r.amount; } else if (isSell(r.type)) { h.sells++; h.sellVol += r.amount; }
+    if (r.side === 1) { h.buys++; h.buyVol += r.amount; } else if (r.side === -1) { h.sells++; h.sellVol += r.amount; }
     h.volume += r.amount;
     if (r.date > h.last) h.last = r.date;
   }
@@ -110,7 +120,7 @@ export function monthly(rows, anchorISO, months = 24) {
   for (const r of rows) {
     const i = index.get(r.date.slice(0, 7));
     if (i === undefined) continue;
-    if (isBuy(r.type)) { out[i].buy += r.amount; out[i].nBuy++; } else if (isSell(r.type)) { out[i].sell += r.amount; out[i].nSell++; }
+    if (r.side === 1) { out[i].buy += r.amount; out[i].nBuy++; } else if (r.side === -1) { out[i].sell += r.amount; out[i].nSell++; }
   }
   return out;
 }
@@ -122,7 +132,7 @@ export function byParty(rows) {
     const g = groups[r.party] ?? groups["N/A"];
     g.n++;
     g.members.add(r.member);
-    if (isBuy(r.type)) g.buy += r.amount; else if (isSell(r.type)) g.sell += r.amount;
+    if (r.side === 1) g.buy += r.amount; else if (r.side === -1) g.sell += r.amount;
   }
   return Object.values(groups).filter((g) => g.n > 0).map((g) => ({ ...g, memberCount: g.members.size }));
 }
@@ -133,17 +143,17 @@ export function consensusBuys(rows, anchorISO, windowDays = RULES.consensusWindo
   const from = addDays(anchorISO, -windowDays);
   const map = new Map();
   for (const r of rows) {
-    if (!isBuy(r.type) || r.date < from || r.date > anchorISO) continue;
+    if (r.side !== 1 || r.date < from || r.date > anchorISO) continue;
     let c = map.get(r.ticker);
-    if (!c) map.set(r.ticker, (c = { ticker: r.ticker, company: r.company, members: new Set(), volume: 0, last: "" }));
-    c.members.add(r.member);
+    if (!c) map.set(r.ticker, (c = { ticker: r.ticker, company: r.company, members: new Map(), volume: 0, last: "" }));
+    c.members.set(r.member, r.party);
     c.volume += r.amount;
     if (r.date > c.last) c.last = r.date;
   }
   return [...map.values()]
     .filter((c) => c.members.size >= minMembers)
     .sort((a, b) => b.members.size - a.members.size || b.volume - a.volume)
-    .map((c) => ({ ...c, memberCount: c.members.size, memberList: [...c.members] }));
+    .map((c) => ({ ...c, memberCount: c.members.size, memberList: [...c.members].map(([name, party]) => ({ name, party })) }));
 }
 
 export function tickerStats(rows, ticker) {
@@ -154,7 +164,7 @@ export function tickerStats(rows, ticker) {
     if (!s.company && r.company) s.company = r.company;
     s.members.add(r.member);
     s.volume += r.amount;
-    if (isBuy(r.type)) s.buys++; else if (isSell(r.type)) s.sells++;
+    if (r.side === 1) s.buys++; else if (r.side === -1) s.sells++;
     if (r.date > s.last) s.last = r.date;
   }
   return { ...s, memberCount: s.members.size };
@@ -166,7 +176,7 @@ export function memberYears(rows) {
     const y = r.date.slice(0, 4);
     if (!years.has(y)) years.set(y, { year: y, buy: 0, sell: 0 });
     const g = years.get(y);
-    if (isBuy(r.type)) g.buy += r.amount; else if (isSell(r.type)) g.sell += r.amount;
+    if (r.side === 1) g.buy += r.amount; else if (r.side === -1) g.sell += r.amount;
   }
   return [...years.values()].sort((a, b) => (a.year < b.year ? 1 : -1));
 }
@@ -212,29 +222,34 @@ function closeAt(hist, day) {
 export function tradePerformance(trade, hist, bench) {
   if (!hist || !bench) return null;
   const p0 = closeOnOrAfter(hist, trade.date);
+  if (p0 !== null && p0 < MIN_PRICE) return null; // corrupt quote
   const b0 = closeOnOrAfter(bench, trade.date);
   if (!p0 || !b0) return null;
   const ret = hist.c[hist.c.length - 1] / p0 - 1;
   const benchRet = closeAt(bench, hist.t[hist.t.length - 1]) / b0 - 1;
-  return { ret, bench: benchRet, edge: isSell(trade.type) ? benchRet - ret : ret - benchRet };
+  return { ret, bench: benchRet, edge: trade.side === -1 ? benchRet - ret : ret - benchRet };
 }
 
-/** Aggregate per-buy performance into a member leaderboard. */
+export const median = (a) => { const s = a.slice().sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+/**
+ * Rank members by their TYPICAL (median) buy against the benchmark. Not the average:
+ * one early NVIDIA purchase (+18,000%) would outweigh hundreds of ordinary trades.
+ */
 export function buildLeaderboard(entries, minBuys = RULES.leaderboardMinBuys) {
   const byMember = new Map();
   for (const { row, perf } of entries) {
     if (!perf) continue;
     let m = byMember.get(row.member);
-    if (!m) byMember.set(row.member, (m = { member: row.member, party: row.party, chamber: row.chamber, rets: [], benches: [], wins: 0 }));
-    m.rets.push(perf.ret); m.benches.push(perf.bench);
+    if (!m) byMember.set(row.member, (m = { member: row.member, party: row.party, chamber: row.chamber, rets: [], benches: [], edges: [], tickers: new Set(), wins: 0 }));
+    m.rets.push(perf.ret); m.benches.push(perf.bench); m.edges.push(perf.edge); m.tickers.add(row.ticker);
     if (perf.edge > 0) m.wins++;
   }
-  const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;
   return [...byMember.values()]
     .filter((m) => m.rets.length >= minBuys)
     .map((m) => ({
-      member: m.member, party: m.party, chamber: m.chamber, n: m.rets.length,
-      avgRet: avg(m.rets), avgBench: avg(m.benches), excess: avg(m.rets) - avg(m.benches), beatRate: m.wins / m.rets.length
+      member: m.member, party: m.party, chamber: m.chamber, n: m.rets.length, stocks: m.tickers.size,
+      ret: median(m.rets), bench: median(m.benches), excess: median(m.edges), beatRate: m.wins / m.rets.length
     }))
     .sort((a, b) => b.excess - a.excess)
     .map((r, i) => ({ ...r, rank: i + 1 }));
@@ -245,11 +260,11 @@ export function buildLeaderboard(entries, minBuys = RULES.leaderboardMinBuys) {
 export function sortRows(rows, { key, dir }, accessors = {}) {
   const get = accessors[key] ?? ((r) => r[key]);
   const norm = (v) => (v === null || v === undefined || Number.isNaN(v) ? null : typeof v === "string" ? v.toLowerCase() : v);
-  return rows.slice().sort((a, b) => {
-    const va = norm(get(a)), vb = norm(get(b));
-    if (va === vb) return 0;
-    if (va === null) return 1; // nulls always last
-    if (vb === null) return -1;
-    return (va < vb ? -1 : 1) * dir;
-  });
+  // Read each key once up front rather than on every comparison.
+  return rows.map((row) => ({ row, v: norm(get(row)) })).sort((a, b) => {
+    if (a.v === b.v) return 0;
+    if (a.v === null) return 1; // nulls always last
+    if (b.v === null) return -1;
+    return (a.v < b.v ? -1 : 1) * dir;
+  }).map((x) => x.row);
 }

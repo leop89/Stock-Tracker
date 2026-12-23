@@ -14,7 +14,7 @@ import { toISODate } from "../js/lib/format.js";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
 import { createRosterIndex } from "../js/data/roster.js";
 import { normalizeOfficial, packTrades, mergeAmendments, fullerOf, dropRefiled } from "../js/data/archive.js";
-import { ENDPOINTS, ARCHIVE_CUTOFF } from "../js/config.js";
+import { UPSTREAM, ARCHIVE_CUTOFF } from "../js/config.js";
 
 const RELEASES = "https://github.com/LuxAlgo/market-trackers-data/releases/download";
 const SETS = [["archive-senate-efd-2012-01-01-2026-08-27", 2012], ["archive-house-clerk-2008-01-01-2026-08-30", 2015]];
@@ -94,7 +94,7 @@ const usable = (x) => x.ticker && x.transactedAt && x.filedAt && x.transactedAt 
 async function capitolHistory(getJSON, log) {
   const page = async (query, n) => {
     await new Promise((r) => setTimeout(r, 300));
-    return getJSON(`${ENDPOINTS.capitolTrades}?page=${n}&pageSize=100${query}`);
+    return getJSON(`${UPSTREAM.capitolTrades}?page=${n}&pageSize=100${query}`);
   };
   const seen = new Map();
   for (let n = 1; n <= 100; n++) {

@@ -1,6 +1,6 @@
 // Turn each source's raw rows into one record shape. Pure; shared by the browser and
 // the scheduled data job (scripts/build-data.mjs).
-import { toISODate, daysBetween, parseAmount } from "../lib/format.js";
+import { toISODate, daysBetween, sideOf } from "../lib/format.js";
 
 /**
  * @typedef {Object} Trade
@@ -12,6 +12,7 @@ import { toISODate, daysBetween, parseAmount } from "../lib/format.js";
  * @property {string} ticker
  * @property {string} company
  * @property {string} type        lower-case transaction type ("buy", "sale (partial)", …)
+ * @property {1|-1|0} side     buy, sell, other (derived from type)
  * @property {number} amount      USD, midpoint of the disclosed range
  * @property {string} partyDirect "D" | "R" | "I" | "N/A" (when the source says)
  * @property {string} sector      source sector slug, if any
@@ -46,6 +47,7 @@ export function makeTrade(f) {
     ticker: cleanTicker(f.ticker),
     company: String(f.company || "").trim(),
     type: String(f.type || "").toLowerCase().trim(),
+    side: sideOf(String(f.type || "").toLowerCase()),
     amount: typeof f.amount === "number" && f.amount > 0 ? f.amount : 0,
     partyDirect: f.partyDirect === "D" || f.partyDirect === "R" || f.partyDirect === "I" ? f.partyDirect : "N/A",
     sector: f.sector || ""
@@ -87,34 +89,3 @@ export function normalizeCapitolTrades(rows) {
     });
   }).filter(isUsable);
 }
-
-/** House Stock Watcher rows. */
-export function normalizeHouse(rows) {
-  return rows.map((tx) => makeTrade({
-    date: tx.transaction_date,
-    filed: tx.disclosure_date,
-    member: tx.representative,
-    chamber: "House",
-    ticker: tx.ticker,
-    company: tx.asset_description,
-    type: tx.type,
-    amount: parseAmount(tx.amount)
-  })).filter(isUsable);
-}
-
-/** Senate Stock Watcher rows. */
-export function normalizeSenate(rows) {
-  return rows.map((tx) => makeTrade({
-    date: tx.transaction_date,
-    filed: tx.disclosure_date,
-    member: tx.senator,
-    chamber: "Senate",
-    ticker: tx.ticker,
-    company: tx.asset_description,
-    type: tx.type,
-    amount: parseAmount(tx.amount)
-  })).filter(isUsable);
-}
-
-/** Accept arrays or {data:[...]} wrappers. */
-export const unwrapRows = (json) => (Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : []);

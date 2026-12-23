@@ -98,3 +98,6 @@ export function sideLabel(type) {
 }
 
 export const plural = (n, word, pluralWord = `${word}s`) => `${fmtInt(n)} ${n === 1 ? word : pluralWord}`;
+
+/** 1 buy, -1 sell, 0 other. Rows carry this so hot loops never re-parse the type. */
+export const sideOf = (type) => (isBuy(type) ? 1 : isSell(type) ? -1 : 0);

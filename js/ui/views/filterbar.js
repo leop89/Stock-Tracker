@@ -47,9 +47,9 @@ export function renderFilterbar({ filters, anchor, counts, rosterReady }) {
       ${icon("calendar", { size: 15 })}<span>${rangeLabel(filters, anchor)}</span>${icon("chevronDown", { size: 14 })}
     </button>
     <span class="filterbar__divider" aria-hidden="true"></span>
-    ${chipToggle({ key: "watch", label: "Watchlist", iconName: "star", on: filters.watch, count: counts.watch, title: "Only tickers you've starred" })}
-    ${chipToggle({ key: "late", label: "Late filings", iconName: "clock", on: filters.late, count: counts.late, title: "Disclosed more than 45 days after the trade" })}
-    ${chipToggle({ key: "overlap", label: "Committee overlap", iconName: "scale", on: filters.overlap, count: rosterReady ? counts.overlap : null, title: "Trades in industries the member's committees oversee" })}
+    ${chipToggle({ key: "watch", label: "Watchlist", iconName: "star", on: filters.watch, count: counts?.watch ?? null, title: "Only tickers you've starred" })}
+    ${chipToggle({ key: "late", label: "Disclosed late", iconName: "clock", on: filters.late, count: counts?.late ?? null, title: "Disclosed more than 45 days after the trade" })}
+    ${chipToggle({ key: "overlap", label: "Committee overlap", iconName: "scale", on: filters.overlap, count: rosterReady ? counts?.overlap ?? null : null, title: "Trades in industries the member's committees oversee" })}
     <div class="filterbar__end">
       ${filters.ticker ? html`<span class="filter-chip">Ticker: ${filters.ticker}<button type="button" data-action="clear-ticker" aria-label="Remove ticker filter ${filters.ticker}">${icon("x", { size: 13 })}</button></span>` : ""}
       ${filters.q ? html`<span class="filter-chip">“${filters.q}”<button type="button" data-action="clear-search" aria-label="Clear search">${icon("x", { size: 13 })}</button></span>` : ""}
@@ -70,7 +70,7 @@ export function dateMenu(filters, anchor, dataRange) {
     ${RANGE_PRESETS.map((p) => html`<button type="button" role="menuitemradio" class="menu__item" aria-checked="${filters.range === p.id ? "true" : "false"}" data-action="set-range" data-value="${p.id}">
       ${p.label}${icon("check", { size: 15, className: "menu__check" })}
     </button>`)}
-    <div class="menu__note">${anchor ? html`Presets count back from the latest filing in the data (${fmtDate(anchor)}).` : ""}</div>
+    <div class="menu__note">${anchor ? html`Presets count back from the latest trade in the data (${fmtDate(anchor)}).` : ""}</div>
     <div class="menu__sep"></div>
     <div class="menu__label">Custom</div>
     <form class="menu__dates" data-form="custom-range">
@@ -92,22 +92,22 @@ export function moreMenu({ theme, sourceKind }) {
     ${themes.map((t) => html`<button type="button" role="menuitemradio" class="menu__item" aria-checked="${theme === t.id ? "true" : "false"}" data-action="set-theme" data-value="${t.id}">${icon(t.i, { size: 15 })}${t.label}${icon("check", { size: 15, className: "menu__check" })}</button>`)}
     <div class="menu__sep"></div>
     ${sourceKind === "demo"
-      ? html`<button type="button" role="menuitem" class="menu__item" data-action="refresh">${icon("refresh", { size: 15 })}Try live data again</button>`
+      ? html`<button type="button" role="menuitem" class="menu__item" data-action="refresh">${icon("refresh", { size: 15 })}Back to real data</button>`
       : html`<button type="button" role="menuitem" class="menu__item" data-action="load-demo">${icon("layers", { size: 15 })}Explore with sample data</button>`}
     <button type="button" role="menuitem" class="menu__item" data-action="show-shortcuts">${icon("keyboard", { size: 15 })}Keyboard shortcuts<span class="menu__hint">?</span></button>
     <a role="menuitem" class="menu__item" href="https://github.com/leop89/Stock-Tracker" target="_blank" rel="noopener noreferrer">${icon("github", { size: 15 })}Source on GitHub${icon("external", { size: 13, className: "menu__check" })}</a>`;
 }
 
-export function sourceMenu({ source, loading, rowCount, roster }) {
-  const when = source?.asOf ? `Updated ${relativeTime(source.asOf)}` : source?.kind === "archive" ? "Historical copy" : "";
+export function sourceMenu({ source, loading, rowCount, hasCommittees }) {
+  const when = source?.asOf ? `Updated ${relativeTime(source.asOf)}` : "";
   return html`<div class="source-detail">
       <strong><span class="dot dot--${loading ? "loading" : source?.kind ?? "loading"}"></span>${loading ? "Loading…" : source?.label ?? "—"}</strong>
       <span>${source?.detail ?? "Fetching filings…"}</span>
-      ${when ? html`<span>${when} · ${fmtInt(rowCount)} filings</span>` : html`<span>${fmtInt(rowCount)} filings</span>`}
-      <span>${roster === "ready" ? "Committee & party data loaded" : roster === "loading" ? "Loading committee data…" : "Committee data unavailable"}</span>
+      ${when ? html`<span>${when} · ${fmtInt(rowCount)} trades</span>` : html`<span>${fmtInt(rowCount)} trades</span>`}
+      <span>${loading ? "" : hasCommittees ? "Party and committee data loaded" : "Committee data unavailable"}</span>
     </div>
     <div class="menu__sep"></div>
-    <button type="button" role="menuitem" class="menu__item" data-action="refresh">${icon("refresh", { size: 15 })}Fetch live data now</button>`;
+    <button type="button" role="menuitem" class="menu__item" data-action="refresh">${icon("refresh", { size: 15 })}Check for new data</button>`;
 }
 
 export function shortcutsMenu() {

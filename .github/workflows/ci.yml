@@ -11,11 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
       - name: Unit tests
         run: npm test
-      - name: Check modules load in Node
-        run: node --input-type=module -e "await import('./js/core/analytics.js'); await import('./js/core/filters.js'); await import('./js/data/sources.js'); console.log('ok')"
+      - name: Syntax-check every module (main.js needs a browser, so it can't be imported here)
+        run: |
+          for f in $(git ls-files 'js/*.js' 'scripts/*.mjs'); do
+            node --input-type=module --check < "$f" || { echo "::error file=$f::syntax error"; exit 1; }
+          done

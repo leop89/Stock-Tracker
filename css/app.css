@@ -112,8 +112,8 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 .source-pill:hover { border-color: var(--border-strong); color: var(--text); }
 .source-pill .when { color: var(--text-3); font-weight: 450; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex-shrink: 0; }
-.dot--live, .dot--snapshot { background: var(--buy); box-shadow: 0 0 0 3px var(--buy-weak); }
-.dot--archive, .dot--cache { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-weak); }
+.dot--snapshot { background: var(--buy); box-shadow: 0 0 0 3px var(--buy-weak); }
+.dot--error { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-weak); }
 .dot--demo { background: var(--violet); box-shadow: 0 0 0 3px var(--violet-weak); }
 .dot--loading { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }

@@ -13,7 +13,7 @@ function kpis(s, { rosterReady, loading }) {
   }
   const buyShare = s.volume ? s.buyVol / s.volume : 0;
   return html`<div class="kpis">
-    ${C.kpi({ label: "Filings", iconName: "list", value: fmtInt(s.count), sub: s.first ? `${fmtDate(s.first)} – ${fmtDate(s.last)}` : "No filings" })}
+    ${C.kpi({ label: "Trades", iconName: "list", value: fmtInt(s.count), sub: s.first ? `${fmtDate(s.first)} – ${fmtDate(s.last)}` : "No trades" })}
     ${C.kpi({
       label: "Est. volume", iconName: "chart", value: fmtMoney(s.volume),
       sub: s.volume ? `${Math.round(buyShare * 100)}% buys · ${Math.round((1 - buyShare) * 100)}% sells` : "—",
@@ -21,8 +21,8 @@ function kpis(s, { rosterReady, loading }) {
     })}
     ${C.kpi({ label: "Members", iconName: "users", value: fmtInt(s.members), sub: `${fmtInt(s.buys)} buys · ${fmtInt(s.sells)} sells` })}
     ${C.kpi({
-      label: "Filed late", iconName: "clock", value: s.lateShare === null ? "—" : fmtPct(s.lateShare, 0).replace("+", ""),
-      sub: s.known ? `${fmtInt(s.late)} filings · median ${s.medianDelay} days` : "This source has no filing dates",
+      label: "Disclosed late", iconName: "clock", value: s.lateShare === null ? "—" : fmtPct(s.lateShare, 0).replace("+", ""),
+      sub: s.known ? `${fmtInt(s.late)} trades · median ${s.medianDelay} days` : "This source has no filing dates",
       meter: s.known ? [{ share: s.late / s.known, color: "var(--warn)" }] : null
     })}
     ${C.kpi({
@@ -40,19 +40,19 @@ function partyCard(parties) {
     <div class="card__head"><div><h2 class="card__title" id="party-title">${icon("users", { size: 15 })}By party</h2><p class="card__sub">Estimated buy and sell volume</p></div></div>
     <div class="card__body">
       ${sorted.length ? html`<div class="hbars">${sorted.map((p) => html`<div class="hbar">
-        <div class="hbar__head">${C.party(p.party)}<span>${PARTY_NAME[p.party]}</span><span class="meta">${plural(p.memberCount, "member")} · ${plural(p.n, "filing")}</span></div>
+        <div class="hbar__head">${C.party(p.party)}<span>${PARTY_NAME[p.party]}</span><span class="meta">${plural(p.memberCount, "member")} · ${plural(p.n, "trade")}</span></div>
         <div class="hbar__track" role="img" aria-label="${PARTY_NAME[p.party]}: ${fmtMoney(p.buy)} bought, ${fmtMoney(p.sell)} sold">
           <span class="b" style="width:${((p.buy / max) * 100).toFixed(2)}%"></span><span class="s" style="width:${((p.sell / max) * 100).toFixed(2)}%"></span>
         </div>
         <div class="hbar__vals"><span>${fmtMoney(p.buy)} bought</span><span>${fmtMoney(p.sell)} sold</span></div>
       </div>`)}</div>
       <div class="legend" style="margin-top:14px"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>`
-      : C.empty({ title: "No filings", small: true })}
+      : C.empty({ title: "No trades", small: true })}
     </div>
   </section>`;
 }
 
-function consensusCard(items, anchor, partyOf) {
+function consensusCard(items, anchor) {
   return html`<section class="card" aria-labelledby="cons-title" style="margin-bottom:var(--space-4)">
     <div class="card__head"><div><h2 class="card__title" id="cons-title">${icon("trend", { size: 15 })}Consensus buys</h2>
       <p class="card__sub">Tickers bought by ${RULES.consensusMinMembers} or more members in the ${RULES.consensusWindowDays} days to ${anchor ? fmtDate(anchor) : "—"}</p></div></div>
@@ -61,8 +61,8 @@ function consensusCard(items, anchor, partyOf) {
         <div class="tile__top">${C.ticker(c.ticker)}<span class="tile__company" title="${c.company}">${c.company || ""}</span></div>
         <div class="tile__stat"><strong>${plural(c.memberCount, "member")}</strong><span>${fmtMoney(c.volume)} bought</span></div>
         <div class="tile__members">
-          <div class="avatars" aria-hidden="true">${c.memberList.slice(0, 4).map((m) => html`<span class="avatar avatar--${(partyOf(m) || "NA").replace("N/A", "NA")}" title="${m}">${C.initials(m)}</span>`)}${c.memberCount > 4 ? html`<span class="avatar avatar--more">+${c.memberCount - 4}</span>` : ""}</div>
-          <span class="tile__names">${c.memberList.slice(0, 2).join(", ")}${c.memberCount > 2 ? ` +${c.memberCount - 2}` : ""}</span>
+          <div class="avatars" aria-hidden="true">${c.memberList.slice(0, 4).map((m) => html`<span class="avatar avatar--${m.party.replace("/", "")}" title="${m.name}">${C.initials(m.name)}</span>`)}${c.memberCount > 4 ? html`<span class="avatar avatar--more">+${c.memberCount - 4}</span>` : ""}</div>
+          <span class="tile__names">${c.memberList.slice(0, 2).map((m) => m.name).join(", ")}${c.memberCount > 2 ? ` +${c.memberCount - 2}` : ""}</span>
         </div>
       </div>`)}</div>`
       : C.empty({ iconName: "trend", title: "No clusters in this window", text: "Try a wider date range or fewer filters.", small: true })}
@@ -86,7 +86,7 @@ function topTable(top, { watchlist, sort }) {
 }
 
 export function renderOverview(ctx) {
-  const { summary, monthly, parties, consensus, top, anchor, chartWidth, chartMode, loading, partyOf } = ctx;
+  const { summary, monthly, parties, consensus, top, anchor, chartWidth, chartMode, loading } = ctx;
   return html`
     ${kpis(summary, ctx)}
     <div class="grid-2">
@@ -108,7 +108,7 @@ export function renderOverview(ctx) {
       </section>
       <div class="stack">${partyCard(parties)}</div>
     </div>
-    ${consensusCard(consensus, anchor, partyOf)}
+    ${consensusCard(consensus, anchor)}
     <section class="card" aria-labelledby="top-title">
       <div class="card__head"><div><h2 class="card__title" id="top-title">${icon("trophy", { size: 15 })}Most traded</h2>
         <p class="card__sub">Top 20 tickers by estimated dollar volume. Hover a ticker for details; click it to filter.</p></div></div>

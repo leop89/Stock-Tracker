@@ -4,15 +4,14 @@
 //   store (filters, tab, …) ──► memoized selectors ──► views (pure template functions)
 //   DOM events ──► data-action dispatcher ──► store.set() ──► render() on next frame
 
-import { APP_VERSION, RULES, STORAGE, UI } from "./config.js";
+import { APP_VERSION, RULES, STALE_DATA_MS, STORAGE, UI } from "./config.js";
 import { html, mount } from "./lib/html.js";
 import { createStore, memoize } from "./lib/store.js";
-import { fmtInt, fmtMoney, fmtDate, fmtPct, relativeTime, isBuy, isSell, sideLabel } from "./lib/format.js";
-import { loadTrades, loadRoster } from "./data/sources.js";
+import { fmtInt, fmtMoney, fmtDate, fmtPct, relativeTime, sideLabel } from "./lib/format.js";
+import { loadData } from "./data/sources.js";
 import { createRosterIndex } from "./data/roster.js";
-import { PARTY_FALLBACK } from "./data/party-fallback.js";
 import { getDemoTrades, getDemoRoster } from "./data/demo.js";
-import { hasPriceBundle, getHistory, getBenchmark, getRecent, yahooUrl } from "./data/prices.js";
+import { loadPrices, recentQuote, yahooUrl } from "./data/prices.js";
 import { tradeAreas, AREA_LABELS } from "./data/areas.js";
 import {
   enrich, latestDate, summarize, topTickers, monthly, byParty, consensusBuys, tickerStats,
@@ -46,20 +45,23 @@ const savedTheme = (() => { try { return localStorage.getItem(STORAGE.theme) || 
    Data held outside the store (large, changes rarely)
    ====================================================================== */
 const data = {
-  trades: [],          // normalized Trade[]
   rows: [],            // enriched Row[]
-  roster: null,        // real roster (null until loaded)
-  index: null,         // roster index currently in use
+  index: null,         // roster index
+  prices: null,        // {TICKER: {t, c}} once loaded
   earliest: "",
-  anchor: "",
-  loadController: null
+  anchor: ""
 };
 
-const perfResults = new Map(); // tradeKey → {ret, bench, edge} | null
-const perfPending = new Set();
-const recentPrices = new Map(); // ticker → recent quote | null
-const tradeKey = (r) => `${r.ticker}|${r.date}|${isSell(r.type) ? "s" : "b"}`;
-const perfFor = (r) => perfResults.get(tradeKey(r));
+const perfCache = new Map(); // "ticker|date|side" → {ret, bench, edge} | null
+
+/** Performance of one trade: undefined while prices load, null if it can't be priced. */
+function perfFor(r) {
+  if (store.get().priceStatus !== "ready") return store.get().priceStatus === "error" ? null : undefined;
+  const key = `${r.ticker}|${r.date}|${r.side}`;
+  let p = perfCache.get(key);
+  if (p === undefined) perfCache.set(key, (p = tradePerformance(r, data.prices[r.ticker], data.prices[RULES.benchmark])));
+  return p;
+}
 
 /* ======================================================================
    Store
@@ -73,28 +75,29 @@ const store = createStore({
   theme: savedTheme,
   chartMode: "chart",
   loading: true,
-  progress: "",
+  error: "",
   source: null,
-  rosterStatus: "loading",
+  hasCommittees: false,
   rowsVersion: 0,
   watchVersion: 0,
-  perfTick: 0,
-  dismissedNotice: "",
-  lb: { status: "idle", cap: 0, done: 0, total: 0, rows: [], note: "" }
+  priceStatus: "loading", // loading | ready | error
+  dismissedNotice: ""
 });
 
 /* ======================================================================
    Selectors (memoized on input identity)
    ====================================================================== */
-const selectScoped = memoize((rowsVersion, filters, watchVersion) =>
-  applyFilters(data.rows, filters, { anchor: data.anchor, watchlist }));
-
-const selectToggleCounts = memoize((rowsVersion, filters, watchVersion) => {
-  const base = applyFilters(data.rows, { ...filters, watch: false, late: false, overlap: false }, { anchor: data.anchor, watchlist });
-  let late = 0, overlap = 0, watch = 0;
-  for (const r of base) { if (r.late) late++; if (r.overlap.length) overlap++; if (watchlist.has(r.ticker)) watch++; }
-  return { late, overlap, watch };
+let lastFiltered = null;
+const selectFiltered = memoize((rowsVersion, filters, watchVersion) => {
+  const next = applyFilters(data.rows, filters, { anchor: data.anchor, watchlist });
+  // Starring a ticker only changes the count on the Watchlist chip. Keep the same array so
+  // everything memoized on it stays valid.
+  if (!filters.watch && lastFiltered?.filters === filters && lastFiltered.rowsVersion === rowsVersion) next.rows = lastFiltered.rows;
+  lastFiltered = { rowsVersion, filters, rows: next.rows };
+  return next;
 });
+
+const selectSummary = memoize(summarize);
 
 /** Chart the whole selected span, within limits. */
 function chartMonths(rows, anchor) {
@@ -105,28 +108,31 @@ function chartMonths(rows, anchor) {
   return Math.min(UI.chartMaxMonths, Math.max(UI.chartMinMonths, span));
 }
 
-const selectOverview = memoize((scoped, topSort) => {
-  const anchor = latestDate(scoped);
+const selectOverview = memoize((rows) => {
+  const anchor = latestDate(rows);
   return {
     anchor,
-    summary: summarize(scoped),
-    monthly: monthly(scoped, anchor, chartMonths(scoped, anchor)),
-    parties: byParty(scoped),
-    consensus: consensusBuys(scoped, anchor),
-    top: sortRows(topTickers(scoped, 20), topSort)
+    monthly: monthly(rows, anchor, chartMonths(rows, anchor)),
+    parties: byParty(rows),
+    consensus: consensusBuys(rows, anchor),
+    top: topTickers(rows, 20)
   };
 });
 
-const selectTrades = memoize((scoped, side, outliers, sort, perfTick) => {
-  let rows = scoped;
-  if (side === "buy") rows = rows.filter((r) => isBuy(r.type));
-  else if (side === "sell") rows = rows.filter((r) => isSell(r.type));
-  if (outliers) rows = rows.filter((r) => r.z >= RULES.outlierZ);
-  return sortRows(rows, sort, { perf: (r) => perfFor(r)?.edge ?? null });
+const selectTrades = memoize((rows, side, outliers, sort, priceStatus) => {
+  const want = { buy: 1, sell: -1 }[side];
+  const list = want || outliers ? rows.filter((r) => (!want || r.side === want) && (!outliers || r.z >= RULES.outlierZ)) : rows;
+  return sortRows(list, sort, { perf: (r) => perfFor(r)?.edge ?? null });
 });
 
-const scoped = () => { const s = store.get(); return selectScoped(s.rowsVersion, s.filters, s.watchVersion); };
-const tradesSortTick = (s) => (s.trades.sort.key === "perf" ? s.perfTick : 0);
+const selectLeaderboard = memoize((rows, priceStatus) => {
+  const buys = rows.filter((r) => r.side === 1);
+  const entries = priceStatus === "ready" ? buys.map((row) => ({ row, perf: perfFor(row) })).filter((e) => e.perf) : [];
+  return { buys: buys.length, priced: entries.length, rows: buildLeaderboard(entries) };
+});
+
+const filtered = () => { const s = store.get(); return selectFiltered(s.rowsVersion, s.filters, s.watchVersion); };
+const tradeList = (s, rows) => selectTrades(rows, s.trades.side, s.trades.outliers, s.trades.sort, s.priceStatus);
 
 /* ======================================================================
    Rendering
@@ -154,23 +160,24 @@ function patch(el, template) {
 
 function renderHeader(s) {
   const src = s.source;
-  const kind = s.loading ? "loading" : src?.kind ?? "loading";
-  const label = s.loading ? (s.progress || "Loading…") : src ? `${src.label}${src.asOf ? ` · ${relativeTime(src.asOf)}` : ""}` : "—";
+  const kind = s.loading ? "loading" : s.error ? "error" : src.kind;
+  const label = s.loading ? "Loading…" : s.error ? "Couldn't load" : src.asOf ? `Updated ${relativeTime(src.asOf)}` : src.label;
   patch($("sourceBtn"), html`<span class="dot dot--${kind}"></span><span id="sourceLabel">${label}</span>${icon("chevronDown", { size: 13 })}`);
   $("refreshBtn").classList.toggle("is-spinning", s.loading);
 }
 
 function renderNotice(s) {
-  const kind = s.source?.kind;
-  if (s.loading || !kind || !["demo", "archive", "cache"].includes(kind) || s.dismissedNotice === kind) { patch($("notice"), ""); return; }
+  const stale = s.source?.asOf && Date.now() - s.source.asOf > STALE_DATA_MS;
+  const kind = s.loading ? "" : s.error ? "error" : s.source.kind === "demo" ? "demo" : stale ? "stale" : "";
+  if (!kind || s.dismissedNotice === kind) { patch($("notice"), ""); return; }
   const body = {
-    demo: html`<strong>You're looking at sample data.</strong> The live sources didn't respond, so the members and trades below are fictional. They're here to show how the tracker works.`,
-    archive: html`<strong>Showing an archived copy (2023–24).</strong> The daily snapshot and the live API were unavailable, so this is historical data from the House &amp; Senate Stock Watcher projects.`,
-    cache: html`<strong>Showing a saved copy</strong> from ${relativeTime(s.source.asOf)}. Live sources didn't respond.`
+    error: html`<strong>The trade data didn't load.</strong> ${s.error}. Check your connection and try again.`,
+    demo: html`<strong>You're looking at sample data.</strong> These members and trades are fictional, to show how the tracker works.`,
+    stale: html`<strong>This data is out of date.</strong> The daily update last worked ${relativeTime(s.source?.asOf)}, so newer trades are missing.`
   }[kind];
   patch($("notice"), html`<div class="notice notice--${kind === "demo" ? "demo" : "warn"}">
     ${icon(kind === "demo" ? "info" : "alert", { size: 16 })}<div class="notice__body">${body}</div>
-    <div class="notice__actions"><button type="button" class="btn btn--sm" data-action="refresh">${icon("refresh", { size: 13 })}Try again</button>
+    <div class="notice__actions"><button type="button" class="btn btn--sm" data-action="refresh">${icon("refresh", { size: 13 })}${kind === "demo" ? "Back to real data" : "Try again"}</button>
     <button type="button" class="icon-btn" style="width:28px;height:28px" data-action="dismiss-notice" aria-label="Dismiss notice">${icon("x", { size: 15 })}</button></div>
   </div>`);
 }
@@ -189,8 +196,8 @@ function renderTabs(s, sc) {
     patch(el, html`${icon(t.i, { size: 15 })}${t.label}${t.count !== undefined && t.count !== null ? html`<span class="tab__count">${fmtInt(t.count)}</span>` : ""}`);
     $(`view-${t.id}`).hidden = !selected;
   }
-  const sum = s.loading ? null : selectOverview(sc, s.topSort).summary;
-  patch($("tabsMeta"), sum ? html`<strong>${fmtInt(sum.count)}</strong> filings · <strong>${fmtInt(sum.members)}</strong> members · <strong>${fmtMoney(sum.volume)}</strong> est. volume` : "");
+  const sum = s.loading ? null : selectSummary(sc);
+  patch($("tabsMeta"), sum ? html`<strong>${fmtInt(sum.count)}</strong> trades · <strong>${fmtInt(sum.members)}</strong> members · <strong>${fmtMoney(sum.volume)}</strong> est. volume` : "");
 }
 
 function chartWidth() {
@@ -201,30 +208,26 @@ function chartWidth() {
   return window.innerWidth > 1100 ? (w - 16) * (2 / 3) - 38 : w - 38;
 }
 
-function renderActiveView(s, sc) {
+function renderActiveView(s, rows) {
   if (s.tab === "overview") {
-    const ov = selectOverview(sc, s.topSort);
+    const ov = selectOverview(rows);
     const changed = patch($("view-overview"), renderOverview({
-      ...ov, watchlist, sort: s.topSort, chartMode: s.chartMode, chartWidth: chartWidth(),
-      rosterReady: s.rosterStatus === "ready" || data.index?.demo, loading: s.loading,
-      partyOf: (m) => sc.find((r) => r.member === m)?.party ?? "N/A"
+      ...ov, summary: selectSummary(rows), top: sortRows(ov.top, s.topSort), watchlist, sort: s.topSort,
+      chartMode: s.chartMode, chartWidth: chartWidth(), rosterReady: s.hasCommittees, loading: s.loading
     }));
-    if (changed) {
-      const wrap = $("monthlyChart");
-      if (wrap) attachChartTips(wrap, (i) => ov.monthly[i], monthlyTip);
-    }
+    const wrap = changed && $("monthlyChart");
+    if (wrap) attachChartTips(wrap, (i) => ov.monthly[i], monthlyTip);
   } else if (s.tab === "trades") {
-    const list = selectTrades(sc, s.trades.side, s.trades.outliers, s.trades.sort, tradesSortTick(s));
+    const list = tradeList(s, rows);
     const pageCount = Math.max(1, Math.ceil(list.length / UI.tradesPageSize));
     const pageNo = Math.min(s.trades.page, pageCount);
-    const rows = list.slice((pageNo - 1) * UI.tradesPageSize, pageNo * UI.tradesPageSize);
     patch($("view-trades"), renderTrades({
-      page: { rows, size: UI.tradesPageSize }, total: list.length, pageCount,
-      trades: { ...s.trades, page: pageNo }, watchlist, perfFor, loading: s.loading, now: Date.now()
+      page: { rows: list.slice((pageNo - 1) * UI.tradesPageSize, pageNo * UI.tradesPageSize), size: UI.tradesPageSize },
+      total: list.length, pageCount, trades: { ...s.trades, page: pageNo }, watchlist, perfFor, loading: s.loading, now: Date.now()
     }));
-    if (!s.loading) requestPerf(rows);
   } else {
-    patch($("view-performance"), renderPerformance({ lb: s.lb, sort: s.lbSort, buysInScope: sc.filter((r) => isBuy(r.type)).length }));
+    const lb = selectLeaderboard(rows, s.priceStatus);
+    patch($("view-performance"), renderPerformance({ ...lb, sorted: sortRows(lb.rows, s.lbSort), sort: s.lbSort, status: s.loading ? "loading" : s.priceStatus }));
   }
 }
 
@@ -234,18 +237,15 @@ function renderDrawer(s) {
     if (!drawer.hidden) { drawer.hidden = true; document.body.style.overflow = ""; releaseFocus($("drawerPanel")); lastHTML.delete($("drawerPanel")); }
     return;
   }
-  const rows = data.rows.filter((r) => r.member === s.member).sort((a, b) => (a.date < b.date ? 1 : -1));
-  const chamber = rows[0]?.chamber;
-  const leg = data.index?.find(s.member, chamber) ?? null;
-  const recentBuys = rows.filter((r) => isBuy(r.type)).slice(0, 25);
-  const shown = rows.slice(0, UI.profileTradeRows);
+  const rows = sortRows(data.rows.filter((r) => r.member === s.member), { key: "date", dir: -1 });
+  const leg = data.index?.find(s.member, rows[0]?.chamber) ?? null;
+  const recentBuys = rows.filter((r) => r.side === 1).slice(0, 25);
   const opening = drawer.hidden;
   patch($("drawerPanel"), renderProfile({
     name: s.member, rows, summary: summarize(rows), leg,
-    committees: data.index?.committees(leg) ?? [],
-    rosterStatus: data.index?.demo ? "ready" : s.rosterStatus,
+    committees: data.index?.committees(leg) ?? [], hasCommittees: s.hasCommittees,
     years: memberYears(rows), topTickers: memberTopTickers(rows, 6), perfFor,
-    perfSummary: profilePerfSummary(recentBuys.map((r) => ({ row: r, perf: perfFor(r) })))
+    perfSummary: profilePerfSummary(recentBuys.map(perfFor))
   }));
   if (opening) {
     drawer.hidden = false;
@@ -253,20 +253,15 @@ function renderDrawer(s) {
     trapFocus($("drawerPanel"));
     $("drawerPanel").querySelector(".drawer__close")?.focus({ preventScroll: true });
   }
-  requestPerf([...shown, ...recentBuys]);
 }
 
 function render(s) {
-  const sc = s.loading ? [] : scoped();
+  const { rows, counts } = s.loading ? { rows: [], counts: null } : filtered();
   renderHeader(s);
   renderNotice(s);
-  patch($("filterbar"), renderFilterbar({
-    filters: s.filters, anchor: data.anchor,
-    counts: s.loading ? { late: null, overlap: null, watch: null } : selectToggleCounts(s.rowsVersion, s.filters, s.watchVersion),
-    rosterReady: !s.loading && (s.rosterStatus === "ready" || !!data.index?.demo)
-  }));
-  renderTabs(s, sc);
-  renderActiveView(s, sc);
+  patch($("filterbar"), renderFilterbar({ filters: s.filters, anchor: data.anchor, counts, rosterReady: s.hasCommittees }));
+  renderTabs(s, rows);
+  renderActiveView(s, rows);
   renderDrawer(s);
   hover?.refresh();
 }
@@ -303,119 +298,35 @@ media.addEventListener?.("change", () => applyTheme(store.get().theme));
 /* ======================================================================
    Data loading
    ====================================================================== */
-function setRows(trades) {
-  data.trades = trades;
-  data.rows = enrich(trades, { index: data.index, partyFallback: PARTY_FALLBACK });
-  data.anchor = latestDate(data.rows);
-  data.earliest = data.rows.reduce((m, r) => (r.date && (!m || r.date < m) ? r.date : m), "");
-}
-
-async function load({ force = false, demo = false } = {}) {
-  data.loadController?.abort();
-  const controller = new AbortController();
-  data.loadController = controller;
-  store.set({ loading: true, progress: "" });
+async function load({ fresh = false, demo = false } = {}) {
+  const run = (load.run = Symbol("load")); // a newer load supersedes this one
+  store.set({ loading: true, error: "", priceStatus: "loading" });
+  const prices = demo ? Promise.reject(new Error("demo")) : loadPrices({ fresh });
+  prices.catch(() => {}); // handled below, after the trades have rendered
   try {
-    const result = demo
-      ? { rows: getDemoTrades(), source: { kind: "demo", label: "Sample data", detail: "Fictional members and trades, for exploring the features", asOf: null } }
-      : await loadTrades({ force, signal: controller.signal, onProgress: (msg) => store.set({ progress: msg }) });
-    if (controller.signal.aborted) return;
-    const isDemo = result.source.kind === "demo";
-    data.index = isDemo ? Object.assign(createRosterIndex(getDemoRoster()), { demo: true }) : data.roster ? createRosterIndex(data.roster) : null;
-    setRows(result.rows);
-    perfResults.clear();
-    store.set((s) => ({
-      loading: false, progress: "", source: result.source, rowsVersion: s.rowsVersion + 1, dismissedNotice: "",
-      lb: { ...s.lb, status: "idle", rows: [], note: "", done: 0, total: 0 }
-    }));
-    if (force && !isDemo) toast(result.source.kind === "live" ? "Live data loaded" : `Live API unavailable · showing ${result.source.label.toLowerCase()}`, result.source.kind === "live" ? "check" : "info");
+    const { trades, roster, source } = demo
+      ? { trades: getDemoTrades(), roster: getDemoRoster(), source: { kind: "demo", label: "Sample data", detail: "Fictional members and trades", asOf: null } }
+      : await loadData({ fresh });
+    if (load.run !== run) return;
+    data.index = roster ? createRosterIndex(roster) : null;
+    data.rows = enrich(trades, { index: data.index });
+    data.anchor = latestDate(data.rows);
+    data.earliest = data.rows.reduce((m, r) => (!m || r.date < m ? r.date : m), "");
+    perfCache.clear();
+    store.set((s) => ({ loading: false, source, hasCommittees: !!roster, rowsVersion: s.rowsVersion + 1, dismissedNotice: "" }));
+    if (fresh) toast(source.asOf ? `Latest data loaded · updated ${relativeTime(source.asOf)}` : "Latest data loaded");
   } catch (err) {
-    if (controller.signal.aborted) return;
+    if (load.run !== run) return;
     console.error(err);
-    store.set({ loading: false, progress: "" });
-    toast("Couldn't load data", "alert");
+    store.set({ loading: false, error: err.message, source: store.get().source ?? { kind: "error", label: "", detail: err.message, asOf: null } });
+    return;
   }
-}
-
-async function initRoster() {
-  const roster = await loadRoster();
-  data.roster = roster;
-  if (!roster) { store.set({ rosterStatus: "error" }); return; }
-  if (!data.index?.demo && data.trades.length) {
-    data.index = createRosterIndex(roster);
-    setRows(data.trades);
-    store.set((s) => ({ rosterStatus: "ready", rowsVersion: s.rowsVersion + 1 }));
-  } else {
-    store.set({ rosterStatus: "ready" });
+  try {
+    data.prices = await prices;
+    if (load.run === run) store.set({ priceStatus: "ready" });
+  } catch {
+    if (load.run === run) store.set({ priceStatus: "error" });
   }
-}
-
-/* ======================================================================
-   Performance (prices)
-   ====================================================================== */
-let perfFlush = 0;
-function bumpPerf() {
-  if (perfFlush) return;
-  perfFlush = requestAnimationFrame(() => { perfFlush = 0; store.set((s) => ({ perfTick: s.perfTick + 1 })); });
-}
-
-function requestPerf(rows) {
-  for (const r of rows) {
-    if (!isBuy(r.type) && !isSell(r.type)) continue;
-    const k = tradeKey(r);
-    if (perfResults.has(k) || perfPending.has(k)) continue;
-    perfPending.add(k);
-    Promise.all([getHistory(r.ticker, r.date), getBenchmark(data.earliest)]).then(([hist, bench]) => {
-      perfResults.set(k, tradePerformance(r, hist, bench));
-      perfPending.delete(k);
-      bumpPerf();
-    });
-  }
-}
-
-async function buildLeaderboardNow() {
-  const s0 = store.get();
-  const buys = scoped().filter((r) => isBuy(r.type) && r.ticker !== "--");
-  if (!buys.length) return;
-  const counts = new Map();
-  const firstDate = new Map();
-  for (const r of buys) {
-    counts.set(r.ticker, (counts.get(r.ticker) ?? 0) + 1);
-    if (!firstDate.has(r.ticker) || r.date < firstDate.get(r.ticker)) firstDate.set(r.ticker, r.date);
-  }
-  const tickers = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a)).slice(0, s0.lb.cap || ((await hasPriceBundle()) ? Infinity : 50)); // live pricing is slow, so cap it
-  const runId = Symbol("lb");
-  buildLeaderboardNow.current = runId;
-  const setLb = (patchLb) => store.set((s) => ({ lb: { ...s.lb, ...patchLb } }));
-  setLb({ status: "running", done: 0, total: tickers.length + 1, note: "Loading S&P 500 benchmark…" });
-
-  const bench = await getBenchmark(data.earliest);
-  if (buildLeaderboardNow.current !== runId) return;
-  if (!bench) { setLb({ status: "error", note: "Couldn't load S&P 500 prices. The price sources may be rate-limiting; try again in a minute." }); return; }
-
-  let done = 1, failed = 0;
-  const hists = new Map();
-  await Promise.all(tickers.map((t) => getHistory(t, firstDate.get(t)).then((h) => {
-    hists.set(t, h);
-    if (!h) failed++;
-    done++;
-    if (buildLeaderboardNow.current === runId && done % 25 === 0) setLb({ done, note: `Priced ${done - 1} of ${tickers.length} tickers…` });
-  })));
-  if (buildLeaderboardNow.current !== runId) return;
-
-  const priced = new Set(tickers);
-  const entries = buys.filter((r) => priced.has(r.ticker)).map((row) => {
-    const perf = tradePerformance(row, hists.get(row.ticker), bench);
-    perfResults.set(tradeKey(row), perf);
-    return { row, perf };
-  });
-  const rows = buildLeaderboard(entries);
-  const scoredBuys = entries.filter((e) => e.perf).length;
-  setLb({
-    status: "done", rows,
-    note: `${fmtInt(rows.length)} members ranked from ${fmtInt(scoredBuys)} priced buys across ${fmtInt(tickers.length - failed)} tickers${failed ? ` (${failed} had no price data)` : ""}.`
-  });
-  bumpPerf();
 }
 
 /* ======================================================================
@@ -423,10 +334,11 @@ async function buildLeaderboardNow() {
    ====================================================================== */
 const hover = setupHoverCard({
   render(t) {
-    const st = tickerStats(scoped().length ? scoped() : data.rows, t);
-    const recent = recentPrices.get(t);
+    const st = tickerStats(filtered().rows.length ? filtered().rows : data.rows, t);
+    const status = store.get().priceStatus;
+    const recent = status === "loading" ? undefined : recentQuote(data.prices?.[t]);
     const areas = tradeAreas({ ticker: t, company: st.company, sector: data.rows.find((r) => r.ticker === t)?.sector });
-    const filtered = store.get().filters.ticker === t;
+    const isFiltered = store.get().filters.ticker === t;
     return html`
       <div class="hovercard__head"><span class="hovercard__ticker">${t}</span>${areas.length ? html`<span class="flag" style="background:var(--surface-3);color:var(--text-2)">${areas.map((a) => AREA_LABELS[a]).join(" · ")}</span>` : ""}</div>
       <div class="hovercard__company">${st.company || "—"}</div>
@@ -435,22 +347,18 @@ const hover = setupHoverCard({
         : html`<span class="is-muted">Price unavailable</span>`}</div>
       <div class="hovercard__spark">${recent === undefined ? html`<span class="skel" style="width:100%;height:40px"></span>` : recent ? sparkline(recent.closes) : ""}</div>
       <dl>
-        <dt>Filings in view</dt><dd>${fmtInt(st.filings)}</dd>
+        <dt>Trades in view</dt><dd>${fmtInt(st.filings)}</dd>
         <dt>Members</dt><dd>${fmtInt(st.memberCount)}</dd>
         <dt>Buys / sells</dt><dd><span class="is-pos">${st.buys}</span> / <span class="is-neg">${st.sells}</span></dd>
         <dt>Est. volume</dt><dd>${fmtMoney(st.volume)}</dd>
-        <dt>Last filing</dt><dd>${fmtDate(st.last)}</dd>
+        <dt>Last trade</dt><dd>${fmtDate(st.last)}</dd>
       </dl>
       <div class="hovercard__actions">
-        <button type="button" class="btn btn--sm" data-action="${filtered ? "clear-ticker" : "filter-ticker"}" data-ticker="${t}">${icon("filter", { size: 13 })}${filtered ? "Clear filter" : "Filter"}</button>
+        <button type="button" class="btn btn--sm" data-action="${isFiltered ? "clear-ticker" : "filter-ticker"}" data-ticker="${t}">${icon("filter", { size: 13 })}${isFiltered ? "Clear filter" : "Filter"}</button>
         <button type="button" class="btn btn--sm" data-action="toggle-watch" data-ticker="${t}">${icon("star", { size: 13 })}${watchlist.has(t) ? "Unwatch" : "Watch"}</button>
         <a class="btn btn--sm" href="${yahooUrl(t)}" target="_blank" rel="noopener noreferrer">Yahoo ${icon("external", { size: 12 })}</a>
       </div>
-      ${recent && !recent.live ? html`<div class="hovercard__note">Price from the daily snapshot</div>` : ""}`;
-  },
-  onShow(t, rerender) {
-    if (recentPrices.has(t)) return;
-    getRecent(t).then((r) => { recentPrices.set(t, r); rerender(); });
+      ${recent ? html`<div class="hovercard__note">Closing price from the daily update</div>` : ""}`;
   }
 });
 
@@ -458,7 +366,11 @@ const hover = setupHoverCard({
    Export
    ====================================================================== */
 function downloadCSV(filename, header, rows) {
-  const esc = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const esc = (v) => {
+    let s = String(v ?? "");
+    if (typeof v === "string" && /^[=+\-@\t]/.test(s)) s = `'${s}`; // spreadsheets run cells that start like formulas
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
   const csv = [header, ...rows].map((r) => r.map(esc).join(",")).join("\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: filename });
@@ -468,20 +380,17 @@ function downloadCSV(filename, header, rows) {
 
 function exportView() {
   const s = store.get();
-  const sc = scoped();
+  const { rows } = filtered();
   if (s.tab === "performance") {
-    if (s.lb.status !== "done") { toast("Build the leaderboard first", "info"); return; }
-    downloadCSV("congress-performance.csv", ["Rank", "Member", "Party", "Chamber", "Priced buys", "Avg return", "Avg S&P", "Excess", "Beat rate"],
-      sortRows(s.lb.rows, s.lbSort).map((r) => [r.rank, r.member, r.party, r.chamber, r.n, r.avgRet.toFixed(4), r.avgBench.toFixed(4), r.excess.toFixed(4), r.beatRate.toFixed(3)]));
+    downloadCSV("congress-performance.csv", ["Rank", "Member", "Party", "Chamber", "Priced buys", "Stocks", "Median return", "Median S&P", "Median excess", "Beat rate"],
+      sortRows(selectLeaderboard(rows, s.priceStatus).rows, s.lbSort).map((r) => [r.rank, r.member, r.party, r.chamber, r.n, r.stocks, r.ret.toFixed(4), r.bench.toFixed(4), r.excess.toFixed(4), r.beatRate.toFixed(3)]));
   } else if (s.tab === "trades") {
-    const list = selectTrades(sc, s.trades.side, s.trades.outliers, s.trades.sort, tradesSortTick(s));
     downloadCSV("congress-trades.csv",
-      ["Trade date", "Filed", "Days to file", "Late", "Member", "Party", "Chamber", "Ticker", "Asset", "Type", "Amount (midpoint)", "Size z", "Committee overlap", "Return since trade", "S&P since trade"],
-      list.map((r) => { const p = perfFor(r); return [r.date, r.filed, r.delayDays ?? "", r.late ? "yes" : "", r.member, r.party, r.chamber, r.ticker, r.company, sideLabel(r.type), r.amount, r.z.toFixed(2), r.overlap.map((o) => o.name).join("; "), p ? p.ret.toFixed(4) : "", p ? p.bench.toFixed(4) : ""]; }));
+      ["Trade date", "Disclosed", "Days to disclose", "Late", "Member", "Party", "Chamber", "Ticker", "Asset", "Type", "Amount (midpoint)", "Size z", "Committee overlap", "Return since trade", "S&P since trade"],
+      tradeList(s, rows).map((r) => { const p = perfFor(r); return [r.date, r.filed, r.delayDays ?? "", r.late ? "yes" : "", r.member, r.party, r.chamber, r.ticker, r.company, sideLabel(r.type), r.amount, r.z.toFixed(2), r.overlap.map((o) => o.name).join("; "), p ? p.ret.toFixed(4) : "", p ? p.bench.toFixed(4) : ""]; }));
   } else {
-    const top = selectOverview(sc, s.topSort).top;
     downloadCSV("congress-top-tickers.csv", ["Rank", "Ticker", "Asset", "Members", "Buys", "Sells", "Buy volume", "Sell volume", "Net flow", "Last trade"],
-      top.map((t) => [t.rank, t.ticker, t.company, t.memberCount, t.buys, t.sells, t.buyVol, t.sellVol, t.net, t.last]));
+      sortRows(selectOverview(rows).top, s.topSort).map((t) => [t.rank, t.ticker, t.company, t.memberCount, t.buys, t.sells, t.buyVol, t.sellVol, t.net, t.last]));
   }
   toast("CSV downloaded", "download");
 }
@@ -495,18 +404,14 @@ async function copyLink() {
 /* ======================================================================
    Actions
    ====================================================================== */
-const setFilters = (patchF) => store.set((s) => ({
-  filters: { ...s.filters, ...patchF },
-  trades: { ...s.trades, page: 1 },
-  lb: s.lb.status === "done" ? { ...s.lb, note: "Filters changed since this was built. Rebuild to update." } : s.lb
-}));
+const setFilters = (patchF) => store.set((s) => ({ filters: { ...s.filters, ...patchF }, trades: { ...s.trades, page: 1 } }));
 const toggleSort = (current, key, defaultDir = -1) => (current.key === key ? { key, dir: -current.dir } : { key, dir: ["member", "ticker", "company", "chamber", "rank"].includes(key) ? 1 : defaultDir });
 
 const MENUS = {
   party: { render: () => partyMenu(store.get().filters), label: "Party" },
   date: { render: () => dateMenu(store.get().filters, data.anchor, { first: data.earliest, last: data.anchor }), label: "Date range", role: "dialog" },
   more: { render: () => moreMenu({ theme: store.get().theme, sourceKind: store.get().source?.kind }), label: "More options", align: "end" },
-  source: { render: () => { const s = store.get(); return sourceMenu({ source: s.source, loading: s.loading, rowCount: data.rows.length, roster: data.index?.demo ? "ready" : s.rosterStatus }); }, label: "Data source" },
+  source: { render: () => { const s = store.get(); return sourceMenu({ source: s.source, loading: s.loading, rowCount: data.rows.length, hasCommittees: s.hasCommittees }); }, label: "Data source" },
   shortcuts: { render: shortcutsMenu, label: "Keyboard shortcuts", align: "end" }
 };
 
@@ -537,8 +442,6 @@ const actions = {
   "open-member": (el) => { hover.hide(); store.set({ member: el.dataset.member }); },
   "close-drawer": () => store.set({ member: "" }),
   "toggle-chart-mode": () => store.set((s) => ({ chartMode: s.chartMode === "chart" ? "table" : "chart" })),
-  "set-lb-cap": (el) => store.set((s) => ({ lb: { ...s.lb, cap: +el.dataset.value } })),
-  "build-leaderboard": () => buildLeaderboardNow(),
   "set-theme": (el) => {
     const theme = el.dataset.value;
     try { localStorage.setItem(STORAGE.theme, theme); } catch { /* ignore */ }
@@ -548,7 +451,7 @@ const actions = {
   },
   "export-view": () => { closeMenu({ restoreFocus: false }); exportView(); },
   "copy-link": () => { closeMenu({ restoreFocus: false }); copyLink(); },
-  "refresh": () => { closeMenu({ restoreFocus: false }); load({ force: true }); },
+  "refresh": () => { closeMenu({ restoreFocus: false }); load({ fresh: true }); },
   "load-demo": () => { closeMenu({ restoreFocus: false }); load({ demo: true }); },
   "dismiss-notice": () => store.set((s) => ({ dismissedNotice: s.source?.kind ?? "" })),
   "show-shortcuts": () => { closeMenu({ restoreFocus: false }); const b = $("moreBtn"); openMenu(b, shortcutsMenu, { id: "shortcuts", label: "Keyboard shortcuts", align: "end" }); }
@@ -635,7 +538,6 @@ $("footerVersion").textContent = `v${APP_VERSION} · MIT licensed`;
 
 store.subscribe((s) => { render(s); syncURL(s); });
 render(store.get());
-initRoster();
 load();
 
 // Exposed for debugging in the console: window.cst.state()

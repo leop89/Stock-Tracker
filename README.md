@@ -40,7 +40,7 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
    Capitol Trades API ───────► data/trades.json    filed Jul 2026 onward
    congress-legislators ─────► data/roster.json    party + committees, current and former members
    Yahoo Finance ────────────► data/prices.json    closes on every trade date + last month
- Browser: these files first ─► live API ─► Wayback archive ─► local cache ─► sample data
+ Browser ── loads only these files (same origin, no third parties)
 ```
 
 **Coverage.** `scripts/build-archive.mjs` lists every source and its cutoffs.
@@ -54,14 +54,14 @@ Every stock trade disclosed by members of the U.S. House and Senate, with **late
 
 Filings scanned from paper are only captured where Capitol Trades covers them. Each member-month uses whichever source lists more trades, so nothing is counted twice, and amended filings replace the originals. Tickers traded in the last 400 days are repriced daily, the rest about weekly. Many acquired or delisted companies have no price.
 
-The browser and the job share the same normalizers (`js/data/normalize.js`, `js/data/roster.js`), so the snapshot and the live fallback can't drift. If a source fails, the job keeps the previous snapshot rather than publishing an empty one.
+The browser and the job share the same normalizers (`js/data/normalize.js`, `js/data/roster.js`), so the snapshot and the live fallback can't drift. If a source fails, the job keeps the previous file, commits whatever did work, and fails the run so GitHub emails the owner. The site shows a warning when its data is more than three days old.
 
 **Definitions**
 - *Amount* is the midpoint of the disclosed range (for example, $1,001–$15,000 becomes $8,000).
 - *Late* means disclosed more than 45 days after the trade (the STOCK Act limit).
 - *Committee overlap* fires when a ticker's industry falls in an area one of the member's **current** committees oversees. It's a heuristic lead, not evidence of wrongdoing.
 - *Size score* is a z-score of log(amount) across all filings. Logs are used because disclosed amounts are bucketed and heavy-tailed.
-- *Performance* runs from the trade date's close to the latest close, compared with SPY over the same period. For sales, the edge is SPY minus the stock.
+- *Performance* runs from the trade date's close to the latest close, compared with SPY over the same period. Members are ranked by their median buy (10 or more priced), because averages are swamped by a few huge winners. For sales, the edge is SPY minus the stock.
 
 ## Architecture
 
@@ -75,18 +75,18 @@ js/
   config.js           every endpoint, rule and tunable in one place
   main.js             controller: store, selectors, render loop, actions, URL sync
   lib/                html (escape-by-default templates), store, format, net
-  data/               sources (loading tiers), normalize, roster, prices, areas, demo
+  data/               sources, archive (packed files), normalize, roster, prices, areas, demo
   core/               analytics + filters: pure functions, fully unit-tested
   ui/                 icons, components, menus, overlays, charts, views/*
 scripts/build-data.mjs  the scheduled data job
-tests/                node --test unit tests (42)
+tests/                node --test unit tests (43)
 ```
 
 Design decisions worth knowing:
 
 - **Escape-by-default templating** (`js/lib/html.js`). Every interpolation is escaped unless it's a nested template or explicitly `raw()`, so third-party data can't inject markup.
 - **One store, pure views.** Views are functions of state. A tiny `patch()` re-renders only regions whose markup changed and restores keyboard focus.
-- **Memoized selectors** keyed on input identity, so filtering 25k rows only happens when the filters actually change.
+- **Memoized selectors** keyed on input identity, so filtering 65k rows only happens when the filters actually change.
 - **Data held outside the store:** large arrays live in module scope, and the store tracks a version counter.
 
 ## Running locally
@@ -95,7 +95,7 @@ Any static server works. ES modules don't load from `file://`.
 
 ```bash
 python3 -m http.server 8080     # then open http://localhost:8080
-npm test                        # 42 unit tests, Node 20+
+npm test                        # 43 unit tests, Node 20+
 node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 ```
 
@@ -106,7 +106,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 42 unit tests (`npm test`) run in CI on every push.
+- 43 unit tests (`npm test`) run in CI on every push.
 - An automated accessibility audit (axe-core) shows zero violations across overview, trades, profile and performance, in both themes.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.
@@ -115,7 +115,7 @@ See [docs/REVIEW.md](docs/REVIEW.md) for a design and engineering review of the 
 
 ## Limitations
 
-- Capitol Trades' API and Yahoo's chart endpoint are unofficial and can change or rate-limit without notice. The snapshot plus fallbacks soften this, but a production product would license a feed or parse the official filings.
+- Capitol Trades' API and Yahoo's chart endpoint are unofficial and can change without notice. The daily job is the only thing that depends on them; if they break, the site keeps working on its last good data.
 - Committee data covers **current** members only, so overlap is checked only for trades in the last two years.
 - The 2012–2026 archive relies on [LuxAlgo/market-trackers-data](https://github.com/LuxAlgo/market-trackers-data) (CC0) parsing the filings correctly.
 - Disclosures can lag trades by up to 45 days and sometimes contain errors. Verify anything important against the [House](https://disclosures-clerk.house.gov/FinancialDisclosure) and [Senate](https://efdsearch.senate.gov/search/) filings.

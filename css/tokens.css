@@ -1,3 +1,7 @@
+/* Self-hosted (OFL, latin subset): no third-party request before first paint. */
+@font-face { font-family: "Inter"; src: url("../assets/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+
 /* Design tokens. Every color in the app comes from here; themes swap values only.
    Chart buy/sell colors were validated for colorblind separation on both surfaces. */
 

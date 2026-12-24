@@ -10,6 +10,10 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 
 <table>
   <tr>
+    <td><img src="docs/screenshots/explore.png" alt="Explore: market map"></td>
+    <td><img src="docs/screenshots/compare.png" alt="Compare two members"></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/latest.png" alt="Latest: newly disclosed filings"></td>
     <td><img src="docs/screenshots/profile.png" alt="Member profile"></td>
   </tr>
@@ -23,7 +27,11 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 
 - **Top 5 buy signals:** the stocks members are buying more than selling in the last 90 days of disclosures, with very active traders counting for less. Shown next to a test of the rule since 2015 and a live record of every list published (`data/picks.json`).
 - **Stock pages:** select any ticker for its price chart with members' buys and sells marked on it, who trades it, and every trade.
-- **Overview:** KPIs, monthly buy/sell activity (chart or table), buy and sell volume by party and the 20 most-traded tickers.
+- **Overview:** KPIs, monthly buy/sell activity (chart or table), buy and sell volume by party and the 20 most-traded tickers. Select a month in the chart to zoom in. A headline panel and moving strip show what stands out in the last 30 days.
+- **Explore:** a market map of the 70 most-traded stocks, a state map, industry totals, each party's favorite stocks and the slowest members to disclose. Everything opens a page or sets a filter.
+- **Compare:** two members side by side: trades, results, timing, years, industries and the stocks they share.
+- **Search:** suggestions for members, stocks, states and industries, with your recent picks.
+- **More filters and saved views:** state, industry, committee and trade size; save any screen in your browser.
 - **Latest:** newly disclosed filings, newest first, with anything added since your last visit marked. Each one links to the official House or Senate document.
 - **Alerts:** Atom feeds for every new trade, for each member and for each recently traded ticker (`feeds/`). Star members and tickers, then copy their links or download the lot as one file for a feed reader.
 - **Trades explorer:** every filing, sortable and paginated. Filter by buys or sells, or show only unusually large trades. Each row shows the disclosure date and delay, a link to the official filing, committee overlap, return since the trade and trade-size score.
@@ -35,7 +43,7 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 - **Ticker hover cards** with price, 1-month sparkline and filing stats. Click a ticker to filter by it.
 - **CSV export** of whatever you're looking at.
 - **Light and dark themes** that follow the OS by default.
-- **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>5</kbd> tabs, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
+- **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>7</kbd> tabs, <kbd>r</kbd> random member, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
 
 ## How the data works
 
@@ -73,7 +81,7 @@ The browser and the job share the same normalizers (`js/data/normalize.js`, `js/
 
 ## Architecture
 
-No framework and no build step: native ES modules, about 4,000 lines including CSS.
+No framework and no build step: native ES modules, about 5,000 lines including CSS.
 
 ```
 index.html            static shell (header, filter bar, tabs, drawer)
@@ -84,8 +92,8 @@ js/
   main.js             controller: store, selectors, render loop, actions, URL sync
   lib/                html (escape-by-default templates), store, format, net
   data/               sources, archive (packed files), normalize, roster, prices, areas, demo
-  core/               analytics, filters, feeds: pure functions, fully unit-tested
-  ui/                 icons, components, menus, overlays, charts, views/*
+  core/               analytics, explore, filters, feeds: pure functions, fully unit-tested
+  ui/                 icons, components, menus, overlays, charts, search, motion, views/*
 scripts/build-data.mjs  the scheduled data job
 tests/                node --test unit tests
 ```
@@ -114,8 +122,8 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 67 unit tests (`npm test`) and 12 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
-- An automated accessibility audit (axe-core) shows zero violations across overview, latest, trades, profile and performance, in both themes.
+- 73 unit tests (`npm test`) and 19 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- An automated accessibility audit (axe-core) covers every tab, the profile and stock pages and the menus in both themes. It shows one accepted moderate note: the alerts menu sits outside a page landmark.
 - Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.
 

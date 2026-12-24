@@ -117,7 +117,7 @@ describe("analytics", () => {
 
   test("demo data is deterministic and anchored", () => {
     const again = getDemoTrades(Date.parse("2026-12-01T00:00:00Z"));
-    assert.deepEqual(again.slice(0, 5), rows.slice(0, 5).map(({ id, party, late, overlap, z, ...t }) => t));
+    assert.deepEqual(again.slice(0, 5), rows.slice(0, 5).map(({ id, party, late, overlap, z, areas, state, committees, ...t }) => t));
     assert.ok(anchor <= "2026-12-01" && anchor >= "2026-11-01");
   });
   test("enrich flags late filings, party and committee overlap", () => {
@@ -219,7 +219,8 @@ describe("filters + URL state", () => {
       tab: "trades", member: "Avery Holt", stock: "",
       filters: { ...DEFAULT_FILTERS, q: "lmt", chamber: "senate", range: "custom", from: "2025-01-01", to: "2025-06-30", late: true },
       trades: { side: "buy", outliers: true, page: 3 },
-      whatif: { who: "Avery Holt", stake: 100, exit: true }
+      whatif: { who: "Avery Holt", stake: 100, exit: true },
+      compare: { a: "Avery Holt", b: "Jo Lin" }
     };
     const decoded = decodeState(encodeState(state));
     assert.deepEqual(decoded, state);
@@ -551,5 +552,58 @@ describe("disclosures and feeds", () => {
   });
   test("following a member counts toward the watchlist filter", () => {
     assert.equal(applyFilters(rows, { ...DEFAULT_FILTERS, watch: true }, { following: new Set(["Jane Doe"]) }).rows.length, 2);
+  });
+});
+
+import { treemap, byState, byIndustry, marketMap, slowest, headlines, compareMembers, searchIndex, suggest, partyFavorites } from "../js/core/explore.js";
+import { STATES } from "../js/data/states.js";
+import { AREA_LABELS } from "../js/data/areas.js";
+
+describe("explore, compare and search", () => {
+  const mk = (member, ticker, o = {}) => ({ id: Math.random(), member, party: "D", state: "CA", chamber: "House", ticker, company: `${ticker} Inc`, side: 1, option: "", amount: 1000, date: "2026-11-01", filed: "2026-12-01", delayDays: 30, late: false, areas: ["tech"], committees: [], overlap: [], ...o });
+  test("treemap fills the box exactly, in proportion, without overlaps", () => {
+    const cells = treemap([5, 3, 2, 1, 1, 0].map((weight) => ({ weight })), 120, 80);
+    assert.equal(cells.length, 5);
+    assert.ok(Math.abs(cells.reduce((s, c) => s + c.w * c.h, 0) - 9600) < 1e-6);
+    for (const c of cells) {
+      assert.ok(Math.abs(c.w * c.h - (c.item.weight / 12) * 9600) < 1e-6);
+      assert.ok(c.x >= -1e-9 && c.y >= -1e-9 && c.x + c.w <= 120 + 1e-6 && c.y + c.h <= 80 + 1e-6);
+      for (const d of cells) if (d !== c) assert.ok(c.x + c.w <= d.x + 1e-6 || d.x + d.w <= c.x + 1e-6 || c.y + c.h <= d.y + 1e-6 || d.y + d.h <= c.y + 1e-6);
+    }
+    assert.deepEqual(treemap([], 10, 10), []);
+  });
+  const rows = [mk("Ann Lee", "AAA", { amount: 5000 }), mk("Bob Ray", "AAA", { party: "R", state: "TX", side: -1, amount: 3000, delayDays: 90, late: true }), mk("Ann Lee", "BBB", { areas: [], option: "Call" }), mk("Cy Fox", "AAA", { date: "2025-01-01" })];
+  test("groups by state and main industry", () => {
+    assert.deepEqual(byState(rows).map((s) => [s.key, s.volume, s.members.size]), [["CA", 7000, 2], ["TX", 3000, 1]]);
+    assert.deepEqual(byIndustry(rows).map((s) => [s.key, s.volume]), [["tech", 9000], ["other", 1000]]);
+    const map = marketMap(rows);
+    assert.deepEqual(map.map((g) => g.area), ["tech", "other"]);
+    assert.ok(Math.abs(map[0].items[0].lean - 3000 / 9000) < 1e-9);
+  });
+  test("headlines, slowest and party favorites", () => {
+    const h = headlines(rows);
+    assert.deepEqual([h.biggest.amount, h.popular.key, h.popular.n, h.slow.member, h.busiest.key], [5000, "AAA", 2, "Bob Ray", "Ann Lee"]);
+    assert.equal(headlines([]), null);
+    assert.deepEqual(slowest(rows, 1).map((m) => m.member)[0], "Bob Ray");
+    assert.deepEqual(partyFavorites(rows, "D").map((s) => [s.ticker, s.net]), [["AAA", 2]]);
+  });
+  test("compares two members", () => {
+    const c = compareMembers(rows.filter((r) => r.member === "Ann Lee"), rows.filter((r) => r.member === "Bob Ray"));
+    assert.deepEqual([c.stocksA, c.stocksB, c.shared.map((s) => s.ticker), c.years[0].a, c.years[0].b], [2, 1, ["AAA"], 6000, 3000]);
+  });
+  test("search finds members, stocks, companies, states and industries", () => {
+    const ix = searchIndex(rows, { states: STATES, industries: AREA_LABELS });
+    assert.deepEqual(suggest(ix, "aaa").map((x) => x.id), ["AAA"]);
+    assert.equal(suggest(ix, "ray")[0].id, "Bob Ray");
+    assert.equal(suggest(ix, "texas")[0].id, "TX");
+    assert.equal(suggest(ix, "health")[0].kind, "industry");
+    assert.deepEqual(suggest(ix, "  "), []);
+  });
+  test("state, industry, size and committee filters", () => {
+    const f = (o) => applyFilters(rows, { ...DEFAULT_FILTERS, ...o }).rows.length;
+    assert.deepEqual([f({ state: "TX" }), f({ industry: "other" }), f({ size: "1000000" }), f({ industry: "tech" })], [1, 1, 0, 3]);
+    const sits = [mk("Ann Lee", "AAA", { committees: [{ id: "HSAS" }] }), mk("Bob Ray", "AAA")];
+    assert.equal(applyFilters(sits, { ...DEFAULT_FILTERS, committee: "HSAS" }).rows.length, 1);
+    assert.equal(decodeState("state=ZZ&industry=nope&size=7&committee=<b>").filters.state, "");
   });
 });

@@ -193,3 +193,93 @@ test("a failed load says so and never invents data", async () => {
   assert.match(await page.locator(".notice").innerText(), /didn't load/);
   await page.close();
 });
+
+test("search suggests members, stocks, states and industries", () => visit("", async (page) => {
+  await loaded(page);
+  await page.fill("#searchInput", "pelos");
+  await page.waitForSelector(".suggest__item");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /member=Nancy/.test(location.hash));
+  await page.keyboard.press("Escape");
+  await page.fill("#searchInput", "texas");
+  await page.locator(".suggest__item", { hasText: "Texas" }).first().click();
+  await page.waitForFunction(() => /state=TX/.test(location.hash));
+  await page.locator(".filter-chip button").first().click();
+  await page.waitForFunction(() => !/state=/.test(location.hash));
+}));
+
+test("explore: map opens a stock, states and industries filter", () => visit("#tab=explore", async (page) => {
+  await loaded(page);
+  await page.waitForSelector(".map__cell");
+  assert.ok(await page.locator(".map__cell").count() >= 60);
+  await page.locator(".state", { hasText: "CA" }).first().click();
+  await page.waitForFunction(() => /state=CA/.test(location.hash));
+  await page.locator(".state", { hasText: "CA" }).first().click();
+  await page.waitForFunction(() => !/state=/.test(location.hash));
+  await page.locator(".bars__row", { hasText: "Energy" }).first().click();
+  await page.waitForFunction(() => /industry=energy/.test(location.hash));
+  await page.locator(".map__cell").first().click();
+  await page.waitForFunction(() => /stock=/.test(location.hash));
+}));
+
+test("compare: pairs, swap and shared links", () => visit("#tab=compare", async (page) => {
+  await loaded(page);
+  await page.locator('[data-action="compare-pair"]').first().click();
+  await page.waitForSelector(".facts");
+  const hash = await page.evaluate(() => location.hash);
+  const a = await page.inputValue("#compare-a");
+  await page.click(".versus__badge");
+  await page.waitForFunction((n) => document.getElementById("compare-b").value === n, a);
+  await page.goto("about:blank");
+  await page.goto(base + hash);
+  await loaded(page);
+  await page.waitForSelector(".facts");
+  assert.equal(await page.inputValue("#compare-a"), a);
+}));
+
+test("more filters, saved views and month zoom", () => visit("", async (page) => {
+  await loaded(page);
+  await page.click("#extraMenuBtn");
+  await page.selectOption('select[data-key="state"]', "NJ");
+  await page.selectOption('select[data-key="size"]', { index: 2 });
+  await page.waitForFunction(() => /state=NJ/.test(location.hash) && /size=/.test(location.hash));
+  await page.keyboard.press("Escape");
+  await page.click("#moreBtn");
+  await page.click('[data-action="save-view"]');
+  const saved = await page.evaluate(() => location.hash);
+  await page.keyboard.press("Escape");
+  for (const n of [2, 1]) { await page.locator(".filter-chip button").first().click(); await page.waitForFunction((k) => document.querySelectorAll(".filter-chip").length === k - 1, n); }
+  await page.click("#moreBtn");
+  await page.click('[data-action="open-view"]');
+  await page.waitForFunction((h) => location.hash === h, saved);
+  const month = () => page.locator("#monthlyChart g.col:has(.bar-buy)").last();
+  await month().click();
+  await page.waitForFunction(() => /range=custom/.test(location.hash));
+  await month().click();
+  await page.waitForFunction((h) => location.hash === h, saved);
+}));
+
+test("every tab fits a phone", () => visit("", async (page) => {
+  await loaded(page);
+  for (const t of ["overview", "latest", "trades", "explore", "performance", "compare", "whatif"]) {
+    await page.click(`#tab-${t}`);
+    await page.waitForTimeout(500);
+    await noSidewaysScroll(page);
+  }
+}, { viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true }));
+
+test("reduced motion stops the strip", () => visit("", async (page) => {
+  await loaded(page);
+  assert.equal(await page.locator(".strip__track").evaluate((el) => getComputedStyle(el).animationName), "none");
+}, { reducedMotion: "reduce" }));
+
+test("a member's result is the same on their profile and in Compare", () => visit("#tab=compare&a=Nancy+Pelosi&b=Michael+McCaul", async (page) => {
+  await loaded(page);
+  const cell = page.locator(".facts tr", { hasText: "Typical buy" }).locator("td").first();
+  await page.waitForFunction(() => /pts/.test([...document.querySelectorAll(".facts tr")].find((r) => /Typical buy/.test(r.textContent))?.textContent ?? ""));
+  const shown = (await cell.textContent()).trim();
+  await page.evaluate(() => { location.hash = "member=Nancy+Pelosi"; });
+  const kpi = page.locator("#drawerPanel .kpi", { hasText: "Buys vs S&P 500" }).locator(".kpi__value");
+  assert.equal((await kpi.textContent()).trim(), shown);
+}));

@@ -84,7 +84,8 @@ export function monthlyChart(data, { width = 760, height = 250 } = {}) {
 export function monthlyTip(d) {
   return html`<div class="chart-tip__title">${fmtMonth(d.ym)}</div>
     <div class="chart-tip__row"><span class="swatch swatch--buy"></span>Buys · ${fmtInt(d.nBuy)}<strong>${fmtMoney(d.buy)}</strong></div>
-    <div class="chart-tip__row"><span class="swatch swatch--sell"></span>Sells · ${fmtInt(d.nSell)}<strong>${fmtMoney(d.sell)}</strong></div>`;
+    <div class="chart-tip__row"><span class="swatch swatch--sell"></span>Sells · ${fmtInt(d.nSell)}<strong>${fmtMoney(d.sell)}</strong></div>
+    <div class="chart-tip__hint">Select to zoom in</div>`;
 }
 
 export function monthlyTable(data) {
@@ -194,7 +195,7 @@ export function valueTable(data) {
 }
 
 /** Wire a hover tooltip onto a rendered chart container. */
-export function attachChartTips(container, getDatum, renderTip) {
+export function attachChartTips(container, getDatum, renderTip, onPick = null) {
   const svg = container.querySelector("svg.chart");
   if (!svg) return;
   let tip = container.querySelector(".chart-tip");
@@ -219,6 +220,16 @@ export function attachChartTips(container, getDatum, renderTip) {
     tip.style.top = `${Math.max(0, e.clientY - box.top)}px`;
   });
   svg.addEventListener("pointerleave", clear);
+  if (!onPick) return;
+  svg.classList.add("is-pickable");
+  // With a mouse, one click picks. On touch the first tap shows the tip and the second picks.
+  let tapped = null;
+  svg.addEventListener("click", (e) => {
+    const col = e.target.closest?.("g.col");
+    if (!col) return;
+    if (e.pointerType === "touch" && tapped !== col) { tapped = col; return; }
+    onPick(getDatum(+col.dataset.i));
+  });
 }
 
 /** Small area sparkline. */

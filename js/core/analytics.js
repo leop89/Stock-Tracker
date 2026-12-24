@@ -31,6 +31,7 @@ export function enrich(trades, { index = null } = {}) {
   const none = [];
   const people = new Map();   // name|chamber → {leg, name, committees}
   const overlaps = new Map(); // that key|ticker → overlap[]
+  const industries = new Map(); // ticker|company → areas[]
 
   trades.forEach((t, id) => {
     const who = `${t.member}|${t.chamber}`;
@@ -39,12 +40,14 @@ export function enrich(trades, { index = null } = {}) {
       const leg = index?.find(t.member, t.chamber) ?? null;
       people.set(who, (p = { leg, name: leg ? displayName(leg) : t.member, committees: leg ? index.committees(leg) : none }));
     }
+    const what = `${t.ticker}|${t.company}`;
+    let areas = industries.get(what);
+    if (!areas) industries.set(what, (areas = tradeAreas(t)));
     let overlap = none;
     if (p.committees.length && t.date >= overlapFrom) {
       const key = `${who}|${t.ticker}`;
       overlap = overlaps.get(key);
       if (!overlap) {
-        const areas = tradeAreas(t);
         overlap = p.committees.map((c) => ({ name: c.name, areas: c.areas.filter((a) => areas.includes(a)) })).filter((c) => c.areas.length);
         overlaps.set(key, overlap);
       }
@@ -54,6 +57,9 @@ export function enrich(trades, { index = null } = {}) {
     t.party = p.leg && p.leg.p !== "N/A" ? p.leg.p : t.partyDirect; // the roster beats the source, which mislabels some members
     t.late = t.delayDays !== null && t.delayDays > RULES.lateFilingDays;
     t.overlap = overlap;
+    t.areas = areas;
+    t.state = p.leg?.s ?? "";
+    t.committees = p.committees;
     t.z = t.amount > 0 ? (Math.log10(t.amount) - mean) / sd : 0;
   });
   return trades;

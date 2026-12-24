@@ -22,7 +22,7 @@ function kpis(s, { rosterReady, loading, parties }) {
     ${C.kpi({ label: "Members", iconName: "users", value: fmtInt(s.members), sub: ["D", "R", "I"].map((k) => [parties.find((p) => p.party === k)?.memberCount, k]).filter(([n]) => n).map(([n, k]) => `${n} ${k}`).join(" · ") })}
     ${C.kpi({
       label: "Disclosed late", iconName: "clock", value: s.lateShare === null ? "—" : fmtPct(s.lateShare, 0).replace("+", ""),
-      sub: s.known ? `${fmtInt(s.late)} trades · median ${s.medianDelay} days` : "This source has no filing dates",
+      sub: s.known ? `${fmtInt(s.late)} trades · median ${s.medianDelay} days` : s.count ? "This source has no filing dates" : "No trades",
       meter: s.known ? [{ share: s.late / s.known, color: "var(--warn)" }] : null
     })}
     ${C.kpi({
@@ -76,7 +76,7 @@ export function renderOverview(ctx) {
       <section class="card" aria-labelledby="activity-title">
         <div class="card__head">
           <div><h2 class="card__title" id="activity-title">${icon("chart", { size: 15 })}Trading activity</h2>
-          <p class="card__sub">Estimated monthly volume · ${monthly.length ? `${fmtMonth(monthly[0].ym)} – ${fmtMonth(monthly[monthly.length - 1].ym)}` : "—"}</p></div>
+          <p class="card__sub">Estimated monthly volume. Select a month to zoom in · ${monthly.length ? `${fmtMonth(monthly[0].ym)} – ${fmtMonth(monthly[monthly.length - 1].ym)}` : "—"}</p></div>
           <div class="card__actions">
             <div class="legend header-hide-sm"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>
             <button type="button" class="icon-btn" data-action="toggle-chart-mode" aria-pressed="${chartMode === "table" ? "true" : "false"}" title="${chartMode === "table" ? "Show chart" : "Show as table"}" aria-label="${chartMode === "table" ? "Show chart" : "Show as table"}">${icon(chartMode === "table" ? "chart" : "table", { size: 16 })}</button>

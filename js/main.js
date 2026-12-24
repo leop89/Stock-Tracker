@@ -7,27 +7,34 @@
 import { APP_VERSION, ENDPOINTS, RULES, SITE_URL, STALE_DATA_MS, STORAGE, UI } from "./config.js";
 import { html, mount } from "./lib/html.js";
 import { createStore, memoize } from "./lib/store.js";
-import { fmtInt, fmtMoney, fmtDate, fmtPct, relativeTime, sideLabel, msToISO, DAY_MS } from "./lib/format.js";
+import { fmtInt, fmtMoney, fmtDate, fmtMonth, fmtPct, relativeTime, sideLabel, msToISO, DAY_MS } from "./lib/format.js";
 import { fetchJSON } from "./lib/net.js";
 import { loadData } from "./data/sources.js";
 import { createRosterIndex } from "./data/roster.js";
 import { getDemoTrades, getDemoRoster } from "./data/demo.js";
 import { loadPrices, loadHistory, recentQuote, yahooUrl } from "./data/prices.js";
 import { filingUrl } from "./data/filings.js";
-import { tradeAreas, AREA_LABELS } from "./data/areas.js";
+import { STATES, stateName } from "./data/states.js";
+import { tradeAreas, areaLabel, AREA_LABELS } from "./data/areas.js";
 import {
   enrich, latestDate, summarize, topTickers, monthly, byParty, tickerStats,
-  memberYears, memberTopTickers, tradePerformance, buildLeaderboard, sortRows
+  memberYears, memberTopTickers, tradePerformance, buildLeaderboard, sortRows, median
 } from "./core/analytics.js";
 import { stockTimeline, stockMembers } from "./core/stock.js";
 import { indexSales, copyLots, copyTotals, copyTimeline, copyRanking } from "./core/copycat.js";
+import { headlines, marketMap, byState, byIndustry, slowest, partyFavorites, compareMembers, searchIndex, suggest } from "./core/explore.js";
 import { DEFAULT_FILTERS, TABS, applyFilters, encodeState, decodeState } from "./core/filters.js";
 import { groupDisclosures, feedTickers, memberFeed, tickerFeed, opml, ALL_FEED } from "./core/feeds.js";
 import { icon } from "./ui/icons.js";
 import { openMenu, closeMenu, refreshMenu } from "./ui/menu.js";
 import { toast, setupHoverCard, trapFocus, releaseFocus } from "./ui/overlays.js";
 import { attachChartTips, monthlyTip, valueTip, stockTip, sparkline } from "./ui/charts.js";
-import { renderFilterbar, partyMenu, dateMenu, moreMenu, sourceMenu, shortcutsMenu } from "./ui/views/filterbar.js";
+import { setupSearch } from "./ui/search.js";
+import { countUp, enter } from "./ui/motion.js";
+import { renderHero } from "./ui/views/hero.js";
+import { renderExplore } from "./ui/views/explore.js";
+import { renderCompare } from "./ui/views/compare.js";
+import { renderFilterbar, rangeLabel, partyMenu, dateMenu, extraMenu, moreMenu, sourceMenu, shortcutsMenu } from "./ui/views/filterbar.js";
 import { renderOverview } from "./ui/views/overview.js";
 import { renderLatest, alertsMenu } from "./ui/views/latest.js";
 import { renderTrades } from "./ui/views/trades.js";
@@ -92,6 +99,8 @@ const store = createStore({
   theme: savedTheme,
   chartMode: "chart",
   stockRange: "all",
+  mapMetric: "volume",
+  strip: prefs.get(STORAGE.strip, ""),
   latest: { shown: UI.latestPageSize, open: [] },
   loading: true,
   error: "",
@@ -177,6 +186,36 @@ function copyView(s, rows) {
   };
 }
 
+const selectNews = memoize((rowsVersion) => headlines(data.rows));
+const selectSearch = memoize((rowsVersion) => searchIndex(data.rows, { states: STATES, industries: AREA_LABELS }));
+/** Committees that have members with trades: Map(id → name), in name order. */
+const selectCommittees = memoize((rowsVersion) => {
+  const map = new Map();
+  for (const r of data.rows) for (const c of r.committees) if (!map.has(c.id)) map.set(c.id, c.name);
+  return new Map([...map].sort((a, b) => (a[1] < b[1] ? -1 : 1)));
+});
+const committeeName = (id) => selectCommittees(store.get().rowsVersion).get(id) ?? "Committee";
+const selectMap = memoize((rows, metric) => marketMap(rows, metric));
+const selectExplore = memoize((rows) => ({ states: byState(rows), industries: byIndustry(rows), slow: slowest(rows), dems: partyFavorites(rows, "D"), reps: partyFavorites(rows, "R") }));
+const selectNames = memoize((rowsVersion) => [...new Set(data.rows.map((r) => r.member))].sort());
+/** The two biggest traders of each party, paired off. */
+const selectIdeas = memoize((rowsVersion) => {
+  const volume = new Map();
+  for (const r of data.rows) { const m = volume.get(r.member) ?? { party: r.party, v: 0 }; m.v += r.amount; volume.set(r.member, m); }
+  const top = (p) => [...volume].filter(([, m]) => m.party === p).sort((a, b) => b[1].v - a[1].v).slice(0, 2).map(([name]) => name);
+  const d = top("D"), r = top("R");
+  return d.map((x, i) => [x, r[i]]).filter(([, y]) => y);
+});
+const makeHalf = () => memoize((rows, name, rowsVersion, priceStatus) => {
+  const all = data.rows.find((r) => r.member === name);
+  if (!all) return null;
+  const mine = rows.filter((r) => r.member === name);
+  const edges = mine.filter((r) => r.side === 1).map(perfFor);
+  const priced = edges.filter(Boolean).map((p) => p.edge);
+  return { name, party: all.party, chamber: all.chamber, state: stateName(all.state), rows: mine, s: summarize(mine), edge: edges.includes(undefined) ? undefined : priced.length ? median(priced) : null };
+});
+const selectHalf = makeHalf(), selectHalfB = makeHalf();
+
 const filtered = () => { const s = store.get(); return selectFiltered(s.rowsVersion, s.filters, s.watchVersion); };
 const tradeList = (s, rows) => selectTrades(rows, s.trades.side, s.trades.outliers, s.trades.sort, s.priceStatus);
 
@@ -228,12 +267,15 @@ function renderNotice(s) {
   </div>`);
 }
 
+let tabShown = "";
 function renderTabs(s, rows) {
   const tabs = [
     { id: "overview", label: "Overview", i: "grid" },
     { id: "latest", label: "Latest", i: "bell", fresh: s.loading ? 0 : selectNewCount(rows) },
     { id: "trades", label: "Trades", i: "list", count: s.loading ? null : rows.length },
+    { id: "explore", label: "Explore", i: "map" },
     { id: "performance", label: "Performance", i: "trophy" },
+    { id: "compare", label: "Compare", i: "versus" },
     { id: "whatif", label: "What if", i: "trend" }
   ];
   for (const t of tabs) {
@@ -243,6 +285,12 @@ function renderTabs(s, rows) {
     el.tabIndex = selected ? 0 : -1;
     patch(el, html`${icon(t.i, { size: 15 })}${t.label}${t.count !== undefined && t.count !== null ? html`<span class="tab__count">${fmtInt(t.count)}</span>` : ""}${t.fresh ? html`<span class="tab__count tab__count--new">${fmtInt(t.fresh)} new</span>` : ""}`);
     $(`view-${t.id}`).hidden = !selected;
+  }
+  // On a phone the tabs scroll sideways: keep the current one in view when it changes.
+  if (tabShown !== `${s.tab}|${s.loading}`) {
+    tabShown = `${s.tab}|${s.loading}`;
+    const el = $(`tab-${s.tab}`), row = el.parentElement;
+    row.scrollLeft = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2;
   }
   const sum = s.loading ? null : selectSummary(rows);
   patch($("tabsMeta"), !sum ? "" : s.tab === "overview" ? (sum.count ? html`${fmtDate(sum.first)} – ${fmtDate(sum.last)}` : "") : html`<strong>${fmtInt(sum.count)}</strong> trades · <strong>${fmtInt(sum.members)}</strong> members · <strong>${fmtMoney(sum.volume)}</strong> est. volume`);
@@ -264,7 +312,8 @@ function renderActiveView(s, rows) {
       signals: data.signals, signalsVersion: s.signalsVersion, chartMode: s.chartMode, chartWidth: chartWidth(), rosterReady: s.hasCommittees, loading: s.loading
     }));
     const wrap = changed && $("monthlyChart");
-    if (wrap) attachChartTips(wrap, (i) => ov.monthly[i], monthlyTip);
+    if (wrap) attachChartTips(wrap, (i) => ov.monthly[i], monthlyTip, zoomToMonth);
+    if (changed && !s.loading) countUp($("view-overview"));
   } else if (s.tab === "latest") {
     patch($("view-latest"), renderLatest({
       groups: selectLatest(rows), shown: s.latest.shown, open: s.latest.open, isNew, newCount: selectNewCount(rows),
@@ -279,6 +328,12 @@ function renderActiveView(s, rows) {
       page: { rows: list.slice((pageNo - 1) * UI.tradesPageSize, pageNo * UI.tradesPageSize), size: UI.tradesPageSize },
       total: list.length, pageCount, trades: { ...s.trades, page: pageNo }, watchlist, perfFor, loading: s.loading, isNew
     }));
+  } else if (s.tab === "explore") {
+    const el = $("view-explore");
+    patch(el, renderExplore({ loading: s.loading, groups: s.loading ? [] : selectMap(rows, s.mapMetric), ...selectExplore(rows), filters: s.filters, metric: s.mapMetric, width: (el.clientWidth || 1000) - 38 }));
+  } else if (s.tab === "compare") {
+    const [a, b] = ["a", "b"].map((k) => (s.loading || !s.compare[k] ? null : (k === "a" ? selectHalf : selectHalfB)(rows, s.compare[k], s.rowsVersion, s.priceStatus)));
+    patch($("view-compare"), renderCompare({ loading: s.loading, names: s.loading ? [] : selectNames(s.rowsVersion), ideas: s.loading ? [] : selectIdeas(s.rowsVersion), a, b, cmp: a && b ? compareMembers(a.rows, b.rows) : null }));
   } else if (s.tab === "whatif") {
     const v = copyView(s, rows);
     const el = $("view-whatif");
@@ -335,26 +390,33 @@ function renderStockPage(s, panel) {
 function renderMember(s, panel) {
   const rows = sortRows(data.rows.filter((r) => r.member === s.member), { key: "date", dir: -1 });
   const leg = data.index?.find(s.member, rows[0]?.chamber) ?? null;
-  const recentBuys = rows.filter((r) => r.side === 1).slice(0, 25);
   patch(panel, renderProfile({
     name: s.member, rows, summary: summarize(rows), leg,
     committees: data.index?.committees(leg) ?? [], hasCommittees: s.hasCommittees, isFollowed: following.has(s.member),
     years: memberYears(rows), topTickers: memberTopTickers(rows, 6), perfFor,
-    perfSummary: profilePerfSummary(recentBuys.map(perfFor))
+    perfSummary: profilePerfSummary(rows.filter((r) => r.side === 1).map(perfFor))
   }));
 }
 
+let lastScene = "";
 function render(s) {
   const { rows, counts } = s.loading ? { rows: [], counts: null } : filtered();
-  const view = { latest: "Latest", trades: "Trades", performance: "Performance", whatif: "What if you'd copied them?" }[s.tab];
+  const home = s.tab === "overview";
+  $("hero").hidden = !home;
+  $("altTitle").hidden = home;
+  if (home) patch($("hero"), renderHero({ news: s.loading ? null : selectNews(s.rowsVersion), loading: s.loading, paused: s.strip === "paused", total: s.loading ? 0 : data.rows.length }));
+  const view = { explore: "Explore", compare: "Compare", latest: "Latest", trades: "Trades", performance: "Performance", whatif: "What if you'd copied them?" }[s.tab];
   document.title = [s.member || s.stock || view, "Congressional Stock Tracker"].filter(Boolean).join(" · ");
   renderHeader(s);
   renderNotice(s);
-  patch($("filterbar"), renderFilterbar({ filters: s.filters, anchor: data.anchor, counts, rosterReady: s.hasCommittees }));
+  patch($("filterbar"), renderFilterbar({ filters: s.filters, anchor: data.anchor, counts, rosterReady: s.hasCommittees, committeeName }));
   renderTabs(s, rows);
   renderActiveView(s, rows);
   renderDrawer(s);
   hover?.refresh();
+  // Play the entrance once per new view, not on every star click.
+  const scene = JSON.stringify([s.tab, s.filters, s.rowsVersion, s.compare]);
+  if (!s.loading && scene !== lastScene) { lastScene = scene; enter($(`view-${s.tab}`)); }
 }
 
 /* ======================================================================
@@ -469,7 +531,7 @@ const hover = setupHoverCard({
     const areas = tradeAreas({ ticker: t, company: st.company, sector: data.rows.find((r) => r.ticker === t)?.sector });
     const isFiltered = store.get().filters.ticker === t;
     return html`
-      <div class="hovercard__head"><span class="hovercard__ticker">${t}</span>${areas.length ? html`<span class="flag" style="background:var(--surface-3);color:var(--text-2)">${areas.map((a) => AREA_LABELS[a]).join(" · ")}</span>` : ""}</div>
+      <div class="hovercard__head"><span class="hovercard__ticker">${t}</span>${areas.length ? html`<span class="flag" style="background:var(--surface-3);color:var(--text-2)">${areas.map(areaLabel).join(" · ")}</span>` : ""}</div>
       <div class="hovercard__company">${st.company || "—"}</div>
       <div class="hovercard__price">${recent === undefined ? html`<span class="skel" style="width:110px;height:18px"></span>`
         : recent ? html`<strong>$${recent.price.toFixed(2)}</strong><span class="${recent.changePct >= 0 ? "is-pos" : "is-neg"}">${fmtPct(recent.changePct)} 1M</span>`
@@ -560,7 +622,42 @@ const watchlistFeeds = () => {
   ];
 };
 
+/** Chart months are clickable: show just that month, then select it again to go back to the earlier dates. */
+let beforeZoom = null;
+function zoomToMonth(d) {
+  if (!d.nBuy && !d.nSell) return;
+  const { range, from, to } = store.get().filters;
+  const start = `${d.ym}-01`;
+  const end = msToISO(Date.UTC(+d.ym.slice(0, 4), +d.ym.slice(5, 7), 0));
+  if (range === "custom" && from === start && to === end) { setFilters(beforeZoom ?? { range: "all", from: "", to: "" }); beforeZoom = null; return; }
+  beforeZoom = { range, from, to };
+  setFilters({ range: "custom", from: start, to: end });
+  toast(`Showing ${fmtMonth(d.ym)}. Select it again to go back.`, "calendar");
+}
+
+/* ---------- Saved views ---------- */
+const savedViews = () => prefs.get(STORAGE.views, []).filter((v) => typeof v?.name === "string" && typeof v?.hash === "string");
+function viewName(s) {
+  const f = s.filters;
+  const parts = [s.member || s.stock, s.tab === "compare" && s.compare.a && s.compare.b ? `${s.compare.a} vs ${s.compare.b}` : "", s.tab === "whatif" && s.whatif.who ? `Copying ${s.whatif.who}` : "", f.q && `“${f.q}”`, f.ticker, { house: "House", senate: "Senate" }[f.chamber], { D: "Democrats", R: "Republicans", I: "Independents" }[f.party],
+    f.state && stateName(f.state), f.industry && areaLabel(f.industry), f.committee && committeeName(f.committee), f.size !== "0" && `$${fmtInt(+f.size)}+`, f.watch && "Watchlist", f.late && "Late", f.overlap && "Overlap", f.range !== "all" && rangeLabel(f, data.anchor)].filter(Boolean);
+  return parts.join(", ") || { latest: "Latest", trades: "Trades", explore: "Explore", performance: "Performance", compare: "Compare", whatif: "What if" }[s.tab] || "";
+}
+
+const pickRandom = (list) => list[Math.floor(Math.random() * list.length)];
+const setCompare = (p) => store.set((s) => ({ tab: "compare", member: "", stock: "", compare: { ...s.compare, ...p } }));
+/** The full name for something typed into a member box; tells the visitor when it's unclear. */
+function memberFrom(text, names) {
+  const typed = text.trim().toLowerCase();
+  if (!typed) return "";
+  const hits = names.filter((n) => n.toLowerCase().includes(typed));
+  const name = names.find((n) => n.toLowerCase() === typed) ?? (hits.length === 1 ? hits[0] : null);
+  if (name === null) toast(hits.length ? `${hits.length} members match "${text}". Pick one from the list.` : `No member called "${text}"`, "alert");
+  return name;
+}
+
 const MENUS = {
+  extra: { render: () => extraMenu(store.get().filters, { committees: [...selectCommittees(store.get().rowsVersion)], states: new Set(selectSearch(store.get().rowsVersion).state.map((x) => x.id)) }), label: "More filters", role: "dialog" },
   party: { render: () => partyMenu(store.get().filters), label: "Party" },
   date: { render: () => dateMenu(store.get().filters, data.anchor, { first: data.earliest, last: data.anchor }), label: "Date range", role: "dialog" },
   alerts: {
@@ -575,12 +672,33 @@ const MENUS = {
     },
     label: "Get alerts", align: "end"
   },
-  more: { render: () => moreMenu({ theme: store.get().theme, sourceKind: store.get().source?.kind }), label: "More options", align: "end" },
+  more: { render: () => moreMenu({ theme: store.get().theme, sourceKind: store.get().source?.kind, views: savedViews(), canSave: !!encodeState(store.get()) && !savedViews().some((v) => v.hash === encodeState(store.get())) }), label: "More options", align: "end" },
   source: { render: () => { const s = store.get(); return sourceMenu({ source: s.source, loading: s.loading, rowCount: data.rows.length, hasCommittees: s.hasCommittees }); }, label: "Data source" },
   shortcuts: { render: shortcutsMenu, label: "Keyboard shortcuts", align: "end" }
 };
 
 const actions = {
+  "set-extra": (el) => {
+    const { key, value } = el.dataset, now = store.get().filters[key];
+    setFilters({ [key]: now === value ? DEFAULT_FILTERS[key] : value });
+  },
+  "set-map-metric": (el) => store.set({ mapMetric: el.dataset.value }),
+  "toggle-strip": () => store.set((s) => { const strip = s.strip === "paused" ? "" : "paused"; prefs.set(STORAGE.strip, strip); return { strip }; }),
+  "surprise": () => {
+    const busy = selectSearch(store.get().rowsVersion).member.filter((m) => m.n >= 20);
+    if (busy.length) store.set({ member: pickRandom(busy).id, stock: "" });
+  },
+  "compare-with": (el) => { const m = el.dataset.member, c = store.get().compare; setCompare({ a: m, b: c.b === m ? "" : c.b }); if (!store.get().compare.b) requestAnimationFrame(() => $("compare-b")?.focus()); },
+  "compare-pair": (el) => setCompare({ a: el.dataset.a, b: el.dataset.b }),
+  "swap-compare": () => { const { a, b } = store.get().compare; setCompare({ a: b, b: a }); },
+  "compare-random": () => {
+    const busy = selectSearch(store.get().rowsVersion).member.filter((m) => m.n >= 50).map((m) => m.id);
+    const a = pickRandom(busy);
+    setCompare({ a, b: pickRandom(busy.filter((x) => x !== a)) });
+  },
+  "save-view": () => { const s = store.get(); prefs.set(STORAGE.views, [{ name: viewName(s), hash: encodeState(s) }, ...savedViews()].slice(0, 12)); refreshMenu(); toast("View saved in this browser", "bookmark"); },
+  "open-view": (el) => { const v = savedViews()[+el.dataset.value]; closeMenu({ restoreFocus: false }); if (v) location.hash = v.hash; },
+  "remove-view": (el) => { prefs.set(STORAGE.views, savedViews().filter((_, i) => i !== +el.dataset.value)); refreshMenu(); },
   "open-menu": (el) => { const m = MENUS[el.dataset.menu]; openMenu(el, m.render, { id: el.dataset.menu, label: m.label, align: m.align, role: m.role }); },
   "set-chamber": (el) => setFilters({ chamber: el.dataset.value }),
   "set-party": (el) => { setFilters({ party: el.dataset.value }); closeMenu(); },
@@ -665,15 +783,18 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const el = e.target;
   if (el.dataset?.change === "copy-who") {
-    const typed = el.value.trim().toLowerCase();
-    const names = selectBuyers(store.get().rowsVersion);
-    const hits = names.filter((n) => n.toLowerCase().includes(typed));
-    const who = !typed ? "" : names.find((n) => n.toLowerCase() === typed) ?? (hits.length === 1 ? hits[0] : null);
-    if (who === null) { toast(hits.length ? `${hits.length} members match "${el.value}". Pick one from the list.` : `No member called "${el.value}"`, "alert"); return; }
+    const who = memberFrom(el.value, selectBuyers(store.get().rowsVersion));
+    if (who === null) return;
     el.value = who;
     setWhatIf({ who, picksAll: false });
     return;
   }
+  if (el.dataset?.change === "compare") {
+    const who = memberFrom(el.value, selectNames(store.get().rowsVersion));
+    if (who !== null) { el.value = who; setCompare({ [el.dataset.side]: who }); }
+    return;
+  }
+  if (el.dataset?.change === "extra") { setFilters({ [el.dataset.key]: el.value }); return; }
   if (el.matches?.("input[type=checkbox][data-action]")) actions[el.dataset.action]?.(el, e);
 });
 document.addEventListener("submit", (e) => {
@@ -710,6 +831,30 @@ $("searchInput").addEventListener("keydown", (e) => {
   if (e.key === "Escape") { e.target.value = ""; setFilters({ q: "" }); e.target.blur(); }
 });
 
+const pickKind = {
+  member: (id) => store.set({ member: id, stock: "" }),
+  stock: (id) => store.set({ stock: id, member: "" }),
+  state: (id) => setFilters({ state: id }),
+  industry: (id) => setFilters({ industry: id })
+};
+setupSearch({
+  input: $("searchInput"),
+  find: (q) => (store.get().loading ? [] : suggest(selectSearch(store.get().rowsVersion), q)),
+  recent: () => {
+    if (store.get().loading) return [];
+    const ix = selectSearch(store.get().rowsVersion);
+    return prefs.get(STORAGE.recent, []).map((r) => ix[r?.kind]?.find((x) => x.id === r.id)).filter(Boolean);
+  },
+  onPick: (x) => {
+    prefs.set(STORAGE.recent, [{ kind: x.kind, id: x.id }, ...prefs.get(STORAGE.recent, []).filter((r) => r.id !== x.id)].slice(0, 6));
+    clearTimeout(searchTimer);
+    $("searchInput").value = "";
+    setFilters({ q: "" });
+    pickKind[x.kind](x.id);
+  },
+  onSubmit: () => { clearTimeout(searchTimer); setFilters({ q: $("searchInput").value.trim() }); store.set({ tab: "trades" }); }
+});
+
 // Global shortcuts
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -717,6 +862,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && (store.get().member || store.get().stock)) { closePanel(); return; }
   if (typing) return;
   if (e.key === "/") { e.preventDefault(); $("searchInput").focus(); $("searchInput").select(); }
+  else if (e.key === "r" && !store.get().loading) actions.surprise();
   else if (e.key === "?") { e.preventDefault(); actions["show-shortcuts"](); }
   else if (TABS[+e.key - 1] && !store.get().member && !store.get().stock) store.set({ tab: TABS[+e.key - 1] });
 });
@@ -731,6 +877,7 @@ window.addEventListener("resize", () => {
     lastWidth = window.innerWidth;
     lastHTML.delete($("view-overview"));
     lastHTML.delete($("view-whatif"));
+    lastHTML.delete($("view-explore"));
     lastHTML.delete($("drawerPanel"));
     render(store.get());
   }, 150);

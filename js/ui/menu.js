@@ -19,7 +19,7 @@ function position(panel, trigger, align) {
   panel.style.transformOrigin = `${align === "end" ? "right" : "left"} ${top < r.top ? "bottom" : "top"}`;
 }
 
-const focusables = (panel) => [...panel.querySelectorAll('[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],input,button:not([disabled])')]
+const focusables = (panel) => [...panel.querySelectorAll('[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],input,select,button:not([disabled])')]
   .filter((el, i, arr) => arr.indexOf(el) === i);
 
 export function closeMenu({ restoreFocus = true } = {}) {
@@ -60,13 +60,18 @@ export function openMenu(trigger, render, { id = trigger.id || "menu", align = "
     const items = focusables(panel);
     const i = items.indexOf(document.activeElement);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (document.activeElement?.tagName === "SELECT") return;
       if (document.activeElement?.tagName === "INPUT" && document.activeElement.type !== "checkbox") return;
       e.preventDefault();
       const next = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
       items[next]?.focus();
-    } else if (e.key === "Home" || e.key === "End") {
+    } else if ((e.key === "Home" || e.key === "End") && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) {
       e.preventDefault();
       (e.key === "Home" ? items[0] : items[items.length - 1])?.focus();
+    } else if (e.key === "Tab" && role === "dialog") {
+      const next = i + (e.shiftKey ? -1 : 1); // a form: Tab goes round its fields
+      e.preventDefault();
+      items[(next + items.length) % items.length]?.focus();
     } else if (e.key === "Tab") {
       closeMenu({ restoreFocus: false });
     }

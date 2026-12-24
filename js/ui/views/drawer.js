@@ -2,7 +2,8 @@ import { html } from "../../lib/html.js";
 import { icon } from "../icons.js";
 import * as C from "../components.js";
 import { fmtMoney, fmtInt, fmtDate, fmtPts } from "../../lib/format.js";
-import { AREA_LABELS } from "../../data/areas.js";
+import { AREA_LABELS, areaLabel } from "../../data/areas.js";
+import { byIndustry } from "../../core/explore.js";
 import { ENDPOINTS, UI } from "../../config.js";
 import { memberFeed } from "../../core/feeds.js";
 import { median } from "../../core/analytics.js";
@@ -17,6 +18,8 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
   const link = leg && !String(leg.b).startsWith("DEMO") ? ENDPOINTS.congressMember(normName(leg.o).replace(/\s+/g, "-"), leg.b) : null;
   const shown = rows.slice(0, UI.profileTradeRows);
   const maxTick = Math.max(1, ...topTickers.map((t) => t.volume));
+  const industries = byIndustry(rows);
+  const maxArea = Math.max(1, ...industries.map((g) => g.buy + g.sell));
   const maxYear = Math.max(1, ...years.map((y) => y.buy + y.sell));
 
   const committeeBody = !hasCommittees ? html`<span class="is-muted">Committee data didn't load.</span>`
@@ -39,6 +42,7 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
       <div class="drawer__actions">
         <button type="button" class="btn btn--sm" data-action="toggle-follow" data-member="${name}" aria-pressed="${isFollowed ? "true" : "false"}">${icon("star", { size: 13 })}${isFollowed ? "Following" : "Follow"}</button>
         ${summary.buys ? html`<button type="button" class="btn btn--sm" data-action="copy-member" data-member="${name}">${icon("trend", { size: 13 })}What if I'd copied them?</button>` : ""}
+        ${rows.length ? html`<button type="button" class="btn btn--sm" data-action="compare-with" data-member="${name}">${icon("versus", { size: 13 })}Compare</button>` : ""}
         ${rows.length ? html`<button type="button" class="btn btn--sm" data-action="copy-feed" data-value="${memberFeed(name)}" title="Copy a feed link for ${name}">${icon("bell", { size: 13 })}Alerts</button>` : ""}
       </div>
       <button type="button" class="icon-btn drawer__close" data-action="close-drawer" aria-label="Close profile">${icon("x", { size: 18 })}</button>
@@ -64,6 +68,9 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
         <section class="card"><div class="card__body"><div class="drawer__section"><h3>Volume by year</h3>
           <div class="minibars">${years.slice(0, 7).map((y) => html`<div class="minibar"><span class="tabular">${y.year}</span><span class="minibar__track"><span style="background:var(--buy);width:${((y.buy / maxYear) * 100).toFixed(1)}%"></span><span style="background:var(--sell);width:${((y.sell / maxYear) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(y.buy + y.sell)}</span></div>`)}</div>
           <div class="legend" style="margin-top:12px"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>
+        </div></div></section>
+        <section class="card drawer-grid__wide"><div class="card__body"><div class="drawer__section"><h3>Industries</h3>
+          <div class="minibars">${industries.slice(0, 6).map((g) => html`<div class="minibar minibar--wide"><span>${areaLabel(g.key)}</span><span class="minibar__track"><span style="background:var(--buy);width:${((g.buy / maxArea) * 100).toFixed(1)}%"></span><span style="background:var(--sell);width:${((g.sell / maxArea) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(g.buy + g.sell)}</span></div>`)}</div>
         </div></div></section>
       </div>
 
@@ -93,5 +100,5 @@ export function profilePerfSummary(perfs) {
   if (!edges.length) return { value: "n/a", sub: "Prices unavailable", tone: "" };
   const typical = median(edges);
   const wins = edges.filter((e) => e > 0).length;
-  return { value: fmtPts(typical), tone: typical >= 0 ? "is-pos" : "is-neg", sub: `Typical of last ${edges.length} · ${Math.round((wins / edges.length) * 100)}% beat it` };
+  return { value: fmtPts(typical), tone: typical >= 0 ? "is-pos" : "is-neg", sub: `Typical of ${edges.length} · ${Math.round((wins / edges.length) * 100)}% beat it` };
 }

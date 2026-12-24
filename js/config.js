@@ -1,6 +1,6 @@
 // All tunable numbers and endpoints in one place.
 
-export const APP_VERSION = "2.6.0";
+export const APP_VERSION = "3.0.0";
 
 export const SITE_URL = "https://leop89.github.io/Stock-Tracker/";
 
@@ -62,6 +62,9 @@ export const STALE_DATA_MS = 3 * 24 * 60 * 60 * 1000;
 export const STORAGE = {
   watchlist: "congress_watchlist_v1", // kept from v1 so existing stars survive
   members: "cst.members",
+  recent: "cst.recent",   // recent picks from search
+  views: "cst.views",     // saved views: [{name, hash}]
+  strip: "cst.strip",     // "paused" once the moving strip is stopped
   lastSeen: "cst.lastSeen", // when the newest data this visitor has looked at was built
   theme: "cst.theme"
 };

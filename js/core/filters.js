@@ -1,6 +1,8 @@
 // Filter model + pure filtering, and the URL encoding of UI state.
 import { addDays } from "../lib/format.js";
 import { STAKES } from "../config.js";
+import { STATES } from "../data/states.js";
+import { AREA_LABELS } from "../data/areas.js";
 
 export const DEFAULT_FILTERS = Object.freeze({
   q: "",
@@ -12,8 +14,16 @@ export const DEFAULT_FILTERS = Object.freeze({
   to: "",
   watch: false,
   late: false,
-  overlap: false
+  overlap: false,
+  state: "",
+  industry: "",
+  committee: "",    // committee id, e.g. HSAS
+  size: "0"         // smallest estimated amount, in dollars
 });
+
+/** Filters that live in the More filters menu. */
+export const EXTRA_FILTERS = ["state", "industry", "committee", "size"];
+export const SIZES = [["0", "Any size"], ["15000", "Over $15K"], ["50000", "Over $50K"], ["100000", "Over $100K"], ["250000", "Over $250K"], ["1000000", "Over $1M"]];
 
 export const RANGE_PRESETS = [
   { id: "30d", label: "Last 30 days", days: 30 },
@@ -42,7 +52,9 @@ export function resolveRange(filters, anchorISO) {
  */
 export function applyFilters(rows, filters, { anchor = "", watchlist = new Set(), following = new Set() } = {}) {
   const { from, to } = resolveRange(filters, anchor);
-  const { party, ticker, watch, late, overlap } = filters;
+  const { party, ticker, watch, late, overlap, state, industry, committee } = filters;
+  const size = +filters.size;
+  const sits = new Map(); // committee lists are shared by all of a member's rows
   const chamber = { house: "House", senate: "Senate" }[filters.chamber];
   const q = filters.q.trim().toLowerCase();
   const seen = new Map(); // names and companies repeat, so test each distinct string once
@@ -55,6 +67,14 @@ export function applyFilters(rows, filters, { anchor = "", watchlist = new Set()
     if (from && r.date < from) continue;
     if (to && r.date > to) continue;
     if (ticker && r.ticker !== ticker) continue;
+    if (state && r.state !== state) continue;
+    if (size && r.amount <= size) continue;
+    if (industry && !(industry === "other" ? !r.areas.length : r.areas.includes(industry))) continue;
+    if (committee) {
+      let on = sits.get(r.committees);
+      if (on === undefined) sits.set(r.committees, (on = r.committees.some((c) => c.id === committee)));
+      if (!on) continue;
+    }
     if (q && !has(r.ticker) && !has(r.member) && !has(r.company)) continue;
     const isWatched = watchlist.has(r.ticker) || following.has(r.member), isOverlap = r.overlap.length > 0;
     if (isWatched) counts.watch++;
@@ -77,11 +97,11 @@ export function activeFilterCount(f) {
 /* ---------- URL state ---------- */
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-export const TABS = ["overview", "latest", "trades", "performance", "whatif"];
+export const TABS = ["overview", "latest", "trades", "explore", "performance", "compare", "whatif"];
 const SIDES = ["all", "buy", "sell"];
 
 /** Serialize the shareable parts of state to a hash string (no leading #). */
-export function encodeState({ filters, tab, trades, member, stock = "", whatif = {} }) {
+export function encodeState({ filters, tab, trades, member, stock = "", whatif = {}, compare = {} }) {
   const p = new URLSearchParams();
   if (tab !== "overview") p.set("tab", tab);
   for (const [k, def] of Object.entries(DEFAULT_FILTERS)) {
@@ -96,6 +116,8 @@ export function encodeState({ filters, tab, trades, member, stock = "", whatif =
   if (whatif.who) p.set("who", whatif.who);
   if (whatif.stake && whatif.stake !== 1000) p.set("stake", String(whatif.stake));
   if (whatif.exit) p.set("exit", "1");
+  if (compare.a) p.set("a", compare.a);
+  if (compare.b) p.set("b", compare.b);
   if (member) p.set("member", member);
   if (stock) p.set("stock", stock);
   return p.toString();
@@ -118,7 +140,11 @@ export function decodeState(hash) {
     to: ISO.test(p.get("to") || "") ? p.get("to") : "",
     watch: p.get("watch") === "1",
     late: p.get("late") === "1",
-    overlap: p.get("overlap") === "1"
+    overlap: p.get("overlap") === "1",
+    state: pick("state", Object.keys(STATES), ""),
+    industry: pick("industry", [...Object.keys(AREA_LABELS), "other"], ""),
+    committee: /^[A-Z]{4}$/.test(p.get("committee") || "") ? p.get("committee") : "",
+    size: pick("size", SIZES.map(([v]) => v), "0")
   };
   // Backward compatibility with v1 links (#from=…&to=… without range)
   if ((filters.from || filters.to) && filters.range === "all") filters.range = "custom";
@@ -136,6 +162,7 @@ export function decodeState(hash) {
       stake: STAKES.includes(+p.get("stake")) ? +p.get("stake") : 1000,
       exit: p.get("exit") === "1"
     },
+    compare: { a: (p.get("a") || "").slice(0, 80), b: (p.get("b") || "").slice(0, 80) },
     member: (p.get("member") || "").slice(0, 80),
     stock: p.get("member") ? "" : cleanTicker(p.get("stock"))
   };

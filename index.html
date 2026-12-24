@@ -7,8 +7,8 @@
   <title>Congressional Stock Tracker</title>
   <meta name="description" content="Stock trades by members of Congress since 2012: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.">
   <link rel="canonical" href="https://leop89.github.io/Stock-Tracker/">
-  <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1124" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#eef1ff" media="(prefers-color-scheme: light)">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://leop89.github.io/Stock-Tracker/">
   <meta property="og:site_name" content="Congressional Stock Tracker">
@@ -57,6 +57,13 @@
   <link rel="modulepreload" href="js/ui/views/signals.js">
   <link rel="modulepreload" href="js/core/stock.js">
   <link rel="modulepreload" href="js/ui/views/stock.js">
+  <link rel="modulepreload" href="js/data/states.js">
+  <link rel="modulepreload" href="js/core/explore.js">
+  <link rel="modulepreload" href="js/ui/search.js">
+  <link rel="modulepreload" href="js/ui/motion.js">
+  <link rel="modulepreload" href="js/ui/views/hero.js">
+  <link rel="modulepreload" href="js/ui/views/explore.js">
+  <link rel="modulepreload" href="js/ui/views/compare.js">
   <link rel="modulepreload" href="js/data/filings.js">
   <link rel="modulepreload" href="js/data/assets.js">
   <link rel="modulepreload" href="js/core/feeds.js">
@@ -110,32 +117,32 @@
   </header>
 
   <main id="main" class="container page" tabindex="-1">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">Congressional stock trades</h1>
-        <p class="page-sub">What members of the House and Senate buy and sell, how late they disclose it, and how their picks do against the market.</p>
-      </div>
-    </div>
-
-    <div id="notice" aria-live="polite"></div>
-
-    <div id="filterbar" class="filterbar" role="toolbar" aria-label="Filters"></div>
-
     <div class="tabs-row">
       <div class="tabs" role="tablist" aria-label="Views">
         <button type="button" role="tab" id="tab-overview" class="tab" data-action="set-tab" data-value="overview" aria-controls="view-overview"></button>
         <button type="button" role="tab" id="tab-latest" class="tab" data-action="set-tab" data-value="latest" aria-controls="view-latest"></button>
         <button type="button" role="tab" id="tab-trades" class="tab" data-action="set-tab" data-value="trades" aria-controls="view-trades"></button>
+        <button type="button" role="tab" id="tab-explore" class="tab" data-action="set-tab" data-value="explore" aria-controls="view-explore"></button>
         <button type="button" role="tab" id="tab-performance" class="tab" data-action="set-tab" data-value="performance" aria-controls="view-performance"></button>
+        <button type="button" role="tab" id="tab-compare" class="tab" data-action="set-tab" data-value="compare" aria-controls="view-compare"></button>
         <button type="button" role="tab" id="tab-whatif" class="tab" data-action="set-tab" data-value="whatif" aria-controls="view-whatif"></button>
       </div>
       <div class="tabs-meta" id="tabsMeta" aria-live="polite"></div>
     </div>
 
+    <h1 id="altTitle" class="sr-only" hidden>Congressional stock trades</h1>
+    <section id="hero" aria-label="Overview"></section>
+
+    <div id="notice" aria-live="polite"></div>
+
+    <div id="filterbar" class="filterbar" role="toolbar" aria-label="Filters"></div>
+
     <section id="view-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="-1"></section>
     <section id="view-latest" role="tabpanel" aria-labelledby="tab-latest" tabindex="-1" hidden></section>
     <section id="view-trades" role="tabpanel" aria-labelledby="tab-trades" tabindex="-1" hidden></section>
+    <section id="view-explore" role="tabpanel" aria-labelledby="tab-explore" tabindex="-1" hidden></section>
     <section id="view-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="-1" hidden></section>
+    <section id="view-compare" role="tabpanel" aria-labelledby="tab-compare" tabindex="-1" hidden></section>
     <section id="view-whatif" role="tabpanel" aria-labelledby="tab-whatif" tabindex="-1" hidden></section>
   </main>
 

@@ -194,3 +194,11 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - **Back button.** Opening a tab, profile or stock page adds a browser history step, so Back returns to where you were instead of leaving the site.
 - **Data.** Old symbols follow the company when the name matches too (symbols get reused). A trade reported in more than one filing counts once.
 - **Checked and left alone:** repository growth. An early estimate of 630 MB a year was wrong: Git stores daily price changes as small differences, and a ten-day simulation added about 90 KB a day.
+
+# v3.0: a brighter, more interactive site
+
+- **Theme.** Indigo surfaces, a gradient headline panel and colored tiles, in both themes. Text contrast and chart colors were rechecked: buy and sell stay distinguishable for colorblind readers.
+- **Explore and Compare tabs**, search suggestions, extra filters, saved views, clickable chart months and a random member button. All of it runs on data the page already had, so nothing new is downloaded.
+- **Moving strip.** It has a pause button, pauses on hover and focus, and doesn't move at all for people who ask their device for reduced motion.
+- **Found in testing:** selecting an empty month led to a blank screen, and leaving a month forgot the earlier dates. Both fixed. Profiles scored only a member's 25 latest buys while the leaderboard scored all of them, so the same person could show two different results. Both now score every buy.
+- **Left out:** photos of members (image rights), emailed alerts (needs an outside service) and splitting `main.js`, which is now the file most in need of it.

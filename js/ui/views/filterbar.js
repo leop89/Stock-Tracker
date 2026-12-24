@@ -1,8 +1,10 @@
 // Filter bar + the popover menus it opens (party, date range), plus header menus.
-import { html } from "../../lib/html.js";
+import { html, raw } from "../../lib/html.js";
 import { icon } from "../icons.js";
 import { fmtDate, fmtInt, relativeTime } from "../../lib/format.js";
-import { RANGE_PRESETS, resolveRange, activeFilterCount } from "../../core/filters.js";
+import { RANGE_PRESETS, SIZES, EXTRA_FILTERS, DEFAULT_FILTERS, resolveRange, activeFilterCount } from "../../core/filters.js";
+import { STATES, stateName } from "../../data/states.js";
+import { AREA_LABELS, areaLabel } from "../../data/areas.js";
 
 const PARTIES = [
   { id: "all", label: "All parties" },
@@ -34,7 +36,11 @@ function chipToggle({ key, label, iconName, on, count, title }) {
   </button>`;
 }
 
-export function renderFilterbar({ filters, anchor, counts, rosterReady }) {
+const extraOn = (filters) => EXTRA_FILTERS.filter((k) => filters[k] !== DEFAULT_FILTERS[k]);
+const extraLabel = (key, value, committeeName) => ({ state: () => stateName(value), industry: () => areaLabel(value), committee: () => committeeName(value), size: () => SIZES.find(([v]) => v === value)?.[1] })[key]();
+
+export function renderFilterbar({ filters, anchor, counts, rosterReady, committeeName }) {
+  const extras = extraOn(filters);
   const partyLabel = PARTIES.find((p) => p.id === filters.party)?.label ?? "All parties";
   const active = activeFilterCount(filters);
   return html`
@@ -46,11 +52,15 @@ export function renderFilterbar({ filters, anchor, counts, rosterReady }) {
     <button type="button" id="dateMenuBtn" class="menu-trigger ${filters.range !== "all" ? "is-active" : ""}" data-action="open-menu" data-menu="date" aria-haspopup="dialog" aria-expanded="false">
       ${icon("calendar", { size: 15 })}<span>${rangeLabel(filters, anchor)}</span>${icon("chevronDown", { size: 14 })}
     </button>
+    <button type="button" id="extraMenuBtn" class="menu-trigger ${extras.length ? "is-active" : ""}" data-action="open-menu" data-menu="extra" aria-haspopup="dialog" aria-expanded="false">
+      ${icon("sliders", { size: 15 })}<span>More filters${extras.length ? ` (${extras.length})` : ""}</span>${icon("chevronDown", { size: 14 })}
+    </button>
     <span class="filterbar__divider" aria-hidden="true"></span>
     ${chipToggle({ key: "watch", label: "Watchlist", iconName: "star", on: filters.watch, count: counts?.watch ?? null, title: "Only members and tickers you've starred" })}
     ${chipToggle({ key: "late", label: "Disclosed late", iconName: "clock", on: filters.late, count: counts?.late ?? null, title: "Disclosed more than 45 days after the trade" })}
     ${chipToggle({ key: "overlap", label: "Committee overlap", iconName: "scale", on: filters.overlap, count: rosterReady ? counts?.overlap ?? null : null, title: "Trades in industries the member's committees oversee" })}
     <div class="filterbar__end">
+      ${extras.map((k) => { const label = extraLabel(k, filters[k], committeeName); return html`<span class="filter-chip">${label}<button type="button" data-action="set-extra" data-key="${k}" data-value="${filters[k]}" aria-label="Remove filter ${label}">${icon("x", { size: 13 })}</button></span>`; })}
       ${filters.ticker ? html`<span class="filter-chip">Ticker: ${filters.ticker}<button type="button" data-action="clear-ticker" aria-label="Remove ticker filter ${filters.ticker}">${icon("x", { size: 13 })}</button></span>` : ""}
       ${filters.q ? html`<span class="filter-chip">“${filters.q}”<button type="button" data-action="clear-search" aria-label="Clear search">${icon("x", { size: 13 })}</button></span>` : ""}
       ${active ? html`<button type="button" class="btn btn--ghost btn--sm" data-action="reset-filters">Reset${active > 1 ? ` (${active})` : ""}</button>` : ""}
@@ -62,6 +72,17 @@ export function partyMenu(filters) {
     ${PARTIES.map((p) => html`<button type="button" role="menuitemradio" class="menu__item" aria-checked="${filters.party === p.id ? "true" : "false"}" data-action="set-party" data-value="${p.id}">
       ${p.id === "all" ? icon("users", { size: 15 }) : html`<span class="party party--${p.id}">${p.id}</span>`}${p.label}${icon("check", { size: 15, className: "menu__check" })}
     </button>`)}`;
+}
+
+export function extraMenu(filters, { committees, states }) {
+  const field = (key, label, any, options) => html`<label class="menu__field">${label}<select class="input" data-change="extra" data-key="${key}">
+    ${any ? html`<option value="">${any}</option>` : ""}${options.map(([v, text]) => html`<option value="${v}" ${filters[key] === v ? raw("selected") : ""}>${text}</option>`)}</select></label>`;
+  return html`<div class="menu__label">More filters</div>
+    ${field("state", "State", "Every state", Object.entries(STATES).filter(([id]) => states.has(id)).map(([id, [name]]) => [id, name]).sort((a, b) => (a[1] < b[1] ? -1 : 1)))}
+    ${field("industry", "Industry", "Every industry", [...Object.entries(AREA_LABELS), ["other", "Other"]])}
+    ${field("committee", "Member's committee", "Any committee", committees)}
+    ${field("size", "Trade size", "", SIZES)}
+    <p class="menu__note">Committees are for current members only. Sizes use the middle of the reported range.</p>`;
 }
 
 export function dateMenu(filters, anchor, dataRange) {
@@ -82,11 +103,15 @@ export function dateMenu(filters, anchor, dataRange) {
     </form>`;
 }
 
-export function moreMenu({ theme, sourceKind }) {
+export function moreMenu({ theme, sourceKind, views, canSave }) {
   const themes = [{ id: "system", label: "System", i: "monitor" }, { id: "light", label: "Light", i: "sun" }, { id: "dark", label: "Dark", i: "moon" }];
   return html`
     <button type="button" role="menuitem" class="menu__item" data-action="export-view">${icon("download", { size: 15 })}Export current view (CSV)</button>
     <button type="button" role="menuitem" class="menu__item" data-action="copy-link">${icon("link", { size: 15 })}Copy link to this view</button>
+    <div class="menu__sep"></div>
+    <div class="menu__label">Saved views</div>
+    ${views.map((v, i) => html`<div class="menu__pair"><button type="button" role="menuitem" class="menu__item" data-action="open-view" data-value="${i}">${icon("bookmark", { size: 15 })}<span class="menu__text">${v.name}</span></button><button type="button" role="menuitem" class="icon-btn" data-action="remove-view" data-value="${i}" aria-label="Remove saved view ${v.name}">${icon("x", { size: 13 })}</button></div>`)}
+    ${canSave ? html`<button type="button" role="menuitem" class="menu__item" data-action="save-view">${icon("bookmark", { size: 15 })}Save this view</button>` : views.length ? "" : html`<p class="menu__note">Filter something first, then save it here.</p>`}
     <div class="menu__sep"></div>
     <div class="menu__label">Theme</div>
     ${themes.map((t) => html`<button type="button" role="menuitemradio" class="menu__item" aria-checked="${theme === t.id ? "true" : "false"}" data-action="set-theme" data-value="${t.id}">${icon(t.i, { size: 15 })}${t.label}${icon("check", { size: 15, className: "menu__check" })}</button>`)}
@@ -115,7 +140,8 @@ export function shortcutsMenu() {
   const row = (k, d) => html`<div class="menu__item" style="cursor:default">${d}<span class="menu__hint">${k.map((x) => html`<span class="kbd">${x}</span> `)}</span></div>`;
   return html`<div class="menu__label">Keyboard shortcuts</div>
     ${row(["/"], "Search")}
-    ${row(["1"], "Overview")}${row(["2"], "Latest")}${row(["3"], "Trades")}${row(["4"], "Performance")}${row(["5"], "What if")}
+    ${row(["1"], "Overview")}${row(["2"], "Latest")}${row(["3"], "Trades")}${row(["4"], "Explore")}${row(["5"], "Performance")}${row(["6"], "Compare")}${row(["7"], "What if")}
+    ${row(["r"], "Surprise me")}
     ${row(["Esc"], "Close panel or menu")}
     ${row(["?"], "Show shortcuts")}`;
 }

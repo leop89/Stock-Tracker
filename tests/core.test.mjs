@@ -13,6 +13,8 @@ import {
   tradePerformance, buildLeaderboard, sortRows, latestDate
 } from "../js/core/analytics.js";
 import { applyFilters, resolveRange, encodeState, decodeState, DEFAULT_FILTERS, activeFilterCount } from "../js/core/filters.js";
+import { sanFranciscoPeople, stockMatcher, washingtonPeople } from "../scripts/holdings.mjs";
+import { holdingsTable, mostHeld, preparePeople, selectPeople, sortPeople } from "../js/core/holdings.js";
 
 describe("html templating", () => {
   test("escapes interpolations by default", () => {
@@ -220,7 +222,8 @@ describe("filters + URL state", () => {
       filters: { ...DEFAULT_FILTERS, q: "lmt", chamber: "senate", range: "custom", from: "2025-01-01", to: "2025-06-30", late: true },
       trades: { side: "buy", outliers: true, page: 3 },
       whatif: { who: "Avery Holt", stake: 100, exit: true },
-      compare: { a: "Avery Holt", b: "Jo Lin" }
+      compare: { a: "Avery Holt", b: "Jo Lin" },
+      local: { place: "SF", level: "city", held: "AAPL", find: "fire chief" }
     };
     const decoded = decodeState(encodeState(state));
     assert.deepEqual(decoded, state);
@@ -681,3 +684,61 @@ test("executive branch: only checked rows with one clear symbol, and yearly repo
   assert.equal(personName("Kennedy, Robert F"), "Robert F. Kennedy Jr.");
 });
 
+
+describe("state and local holdings", () => {
+  const known = [["AAPL", "Apple Inc"], ["AMZN", "Amazon.com Inc"], ["CASH", "Pathward Financial Inc"], ["BRK.B", "Berkshire Hathaway Inc"]].map(([ticker, company]) => ({ ticker, company, option: "" }));
+  const { resolve } = stockMatcher(known);
+  test("a line counts only when it clearly names a stock the site knows", () => {
+    assert.equal(resolve("AAPL", "Apple"), "AAPL");
+    assert.equal(resolve("BRKB", "Berkshire Hathaway"), "BRK.B");
+    assert.equal(resolve("", "Amazon"), "AMZN");
+    assert.equal(resolve("CASH", "Savings for my daughter"), "", "cash isn't Pathward Financial");
+    assert.equal(resolve("AAPL", "Orchard Partners"), "", "the name has to fit the symbol");
+  });
+
+  const SECRET = /Elm Street|555-0100|Junior|daughter|@/;
+  const wa = (o = {}) => ({
+    person_id: "1", name: "DOE JANE Q", receipt_date: "2026-04-01T00:00:00.000", period_end: "2025-12-31T00:00:00.000", url: { url: "https://my.pdc.wa.gov/x/1" },
+    offices: JSON.stringify([{ office: "CITY COUNCIL MEMBER", jurisdiction: "CITY OF RENTON" }]),
+    json: JSON.stringify({ address: "1 Elm Street", phone: "555-0100", statement: { accounts: { data: [
+      { category: "stocks", name: "Junior's account", assets: [{ ticker: "AAPL", name: "Apple", value: "0-29999" }, { ticker: "", name: "Amazon", value: "1000000-" }, { ticker: "", name: "My daughter's fund", value: "0-29999" }] },
+      { category: "stocks", assets: [{ ticker: "AAPL", name: "Apple", value: "30000-59999" }] },
+      { category: "bank", assets: [{ name: "Apple", value: "0-29999" }] }] } } }), ...o
+  });
+  test("Washington: the latest statement of officials in office, with accounts added up and nothing personal", () => {
+    const { people, stats } = washingtonPeople([
+      wa(), wa({ period_end: "2024-12-31T00:00:00.000", name: "Old Statement" }),
+      wa({ person_id: "2", offices: JSON.stringify([{ office: "SCHOOL DIRECTOR", jurisdiction: "RENTON SD" }]) }),
+      wa({ person_id: "3", offices: JSON.stringify([{ office: "MAYOR", jurisdiction: "CITY OF RENTON", end_date: "2025-01-01" }]) })
+    ], resolve);
+    assert.deepEqual(stats, { officials: 1, lines: 4, matched: 3 });
+    assert.equal(people.length, 1);
+    const [p] = people;
+    assert.deepEqual([p.name, p.title, p.body, p.asOf, p.other], ["Jane Q Doe", "City Council", "Renton", "2025-12-31", 1]);
+    assert.deepEqual(p.holdings, [["AMZN", 1000000, 0], ["AAPL", 30000, 90000]]);
+    assert.doesNotMatch(JSON.stringify(people), SECRET);
+  });
+  test("San Francisco: listed offices only, from the newest yearly statement; people who left are dropped", () => {
+    const row = (o) => ({ filerid: "a", filingid: "f1", filername: "Roe, Sam", filingdate: "2026-03-20T00:00:00.000", periodend: "2025-12-31T00:00:00.000", offices: "Supervisor --- Board of Supervisors", nameofbusinessentity: "Apple", fairmarketvalue: "10000", ...o });
+    const { people } = sanFranciscoPeople([
+      row({}), row({ nameofbusinessentity: "Amazon", fairmarketvalue: "2000", datedisposed: "2025-05-06T00:00:00.000" }), row({ nameofbusinessentity: "Junior's daughter LLC" }),
+      row({ filerid: "b", filername: "Staff, Pat", offices: "Supervisor --- Public Works" }),
+      row({ filerid: "c", filername: "Gone, Lee", periodend: "2025-01-08T00:00:00.000" })
+    ], resolve);
+    assert.deepEqual(people.map((p) => p.name), ["Sam Roe"]);
+    assert.deepEqual(people[0].holdings, [["AAPL", 10000, 100000], ["AMZN", 2000, 10000, "2025-05-06"]]);
+    assert.doesNotMatch(JSON.stringify(people), SECRET);
+  });
+  test("page: totals skip what was sold, filters combine, and an open-ended range sorts highest", () => {
+    const person = (name, holdings, o = {}) => ({ name, title: "Mayor", body: "Renton", group: "city", place: "WA", holdings, ...o });
+    const people = preparePeople({ names: { AAPL: "Apple Inc", AMZN: "Amazon.com Inc" }, people: [person("A", [["AAPL", 0, 30000]]), person("B", [["AAPL", 100000, 0], ["AMZN", 2000, 10000, "2025-05-06"]]), person("C", [["AMZN", 100000, 200000]], { place: "SF", body: "San Francisco" })] });
+    assert.deepEqual(people.map((p) => [p.stocks, p.low, p.high]), [[1, 0, 30000], [1, 100000, 0], [1, 100000, 200000]]);
+    assert.deepEqual(mostHeld(people), [{ ticker: "AAPL", n: 2 }, { ticker: "AMZN", n: 1 }]);
+    const pick = (o) => selectPeople(people, { place: "all", level: "all", held: "", find: "", ...o });
+    assert.deepEqual(pick({ held: "AMZN" }).shown.map((p) => p.name), ["C"]);
+    assert.equal(pick({ held: "AMZN" }).pool.length, 3);
+    assert.deepEqual(pick({ place: "WA", find: "renton amazon" }).shown.map((p) => p.name), ["B"]);
+    assert.deepEqual(sortPeople(people, { key: "value", dir: -1 }).map((p) => p.name), ["B", "C", "A"]);
+    assert.equal(holdingsTable(people, { AAPL: "Apple Inc" }).rows.length, 4);
+  });
+});

@@ -5,7 +5,7 @@
 //   DOM events (events.js) ──► actions ──► store.set() ──► render on the next frame
 
 import { $ } from "./app/dom.js";
-import { ensureHistory, load } from "./app/load.js";
+import { ensureHistory, ensureLocal, load } from "./app/load.js";
 import { render } from "./app/render.js";
 import { data, store } from "./app/state.js";
 import { syncURL } from "./app/url.js";
@@ -19,7 +19,7 @@ mount($("shareBtn"), icon("link", { size: 17 }));
 mount($("moreBtn"), icon("more", { size: 18 }));
 $("footerVersion").textContent = `v${APP_VERSION} · MIT licensed`;
 
-store.subscribe((s) => { render(s); syncURL(s); ensureHistory(s); });
+store.subscribe((s) => { render(s); syncURL(s); ensureHistory(s); ensureLocal(s); });
 render(store.get());
 load();
 

@@ -4,7 +4,7 @@ import { suggest } from "../core/explore.js";
 import { TABS } from "../core/filters.js";
 import { closeMenu, isMenuOpen } from "../ui/menu.js";
 import { setupSearch } from "../ui/search.js";
-import { actions, memberFrom, setCompare, setFilters, setWhatIf } from "./actions.js";
+import { actions, memberFrom, setCompare, setFilters, setLocal, setWhatIf } from "./actions.js";
 import { $, lastHTML } from "./dom.js";
 import { render } from "./render.js";
 import { selectBuyers, selectNames, selectSearch } from "./selectors.js";
@@ -34,8 +34,15 @@ document.addEventListener("change", (e) => {
     if (who !== null) { el.value = who; setCompare({ [el.dataset.side]: who }); }
     return;
   }
+  if (el.dataset?.change === "local") { setLocal({ [el.dataset.key]: el.value }); return; }
   if (el.dataset?.change === "extra") { setFilters({ [el.dataset.key]: el.value }); return; }
   if (el.matches?.("input[type=checkbox][data-action]")) actions[el.dataset.action]?.(el, e);
+});
+let findTimer = 0;
+document.addEventListener("input", (e) => {
+  if (e.target.dataset?.input !== "local-find") return;
+  clearTimeout(findTimer);
+  findTimer = setTimeout(() => setLocal({ find: e.target.value }), 200);
 });
 document.addEventListener("submit", (e) => {
   const form = e.target;

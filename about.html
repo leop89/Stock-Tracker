@@ -30,7 +30,7 @@
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="app-header">
     <div class="container app-header__inner">
-      <a class="brand" href="./">
+      <a class="brand" href="./" aria-label="Congressional Stock Tracker, home">
         <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
           <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7ff"/><stop offset="1" stop-color="#3b6fe0"/></linearGradient></defs>
           <rect width="32" height="32" rx="8" fill="url(#bm)"/>
@@ -68,6 +68,16 @@
       <li>President Trump accounts for most of the executive trades. His 2025 trades come mainly from one yearly report published in July 2026.</li>
       <li>Trades found only in a yearly report aren't marked late, because funds and some other kinds never had to be reported sooner. You can still see how long they took.</li>
       <li>The top 5 buy signals use Congress only.</li>
+    </ul>
+
+    <h2 id="local">State and local officials</h2>
+    <p>The State &amp; local tab is different from the rest of the site: it shows what officials own, not what they traded. Washington State and San Francisco ask officials for a statement each year and publish them as open data.</p>
+    <ul>
+      <li><strong>Who's listed:</strong> statewide officials and agency directors, legislators, judges, and elected county, port, utility and city officials in Washington; the mayor, supervisors and other top officials in San Francisco. Staff, volunteer boards and school boards are left out. So is anyone with no stock we could match.</li>
+      <li><strong>What's matched:</strong> about two in three lines on Washington's statements, and fewer in San Francisco. The rest are private companies, unfamiliar funds or unclear names. Each person's details say how many lines are missing.</li>
+      <li><strong>Amounts:</strong> officials pick a range. Washington's lowest runs from $0 to $30,000, and the highest has no upper limit. San Francisco's ranges are wider still, and holdings under $2,000 aren't reported.</li>
+      <li><strong>Privacy:</strong> the original records include home addresses, phone numbers and relatives' names. None of that is copied here.</li>
+      <li><strong>Other states:</strong> we haven't found open data like this elsewhere yet. California's site asks automated tools to stay out, so we don't collect from it.</li>
     </ul>
 
     <h2 id="definitions">What the numbers mean</h2>
@@ -116,7 +126,7 @@
     <ul>
       <li>Whether the person made the decision. Many trades are made by a spouse, a dependent child or an adviser.</li>
       <li>Whether a trade used inside information. Nothing here shows that.</li>
-      <li>What someone owns today. These are trades, not holdings.</li>
+      <li>What a member of Congress owns today. Those are trades, not holdings.</li>
     </ul>
 
     <h2 id="sources">Sources</h2>
@@ -126,6 +136,7 @@
       <li><a href="https://www.capitoltrades.com/" target="_blank" rel="noopener noreferrer">Capitol Trades</a>, for recent filings and ones scanned from paper</li>
       <li><a href="https://github.com/LuxAlgo/market-trackers-data" target="_blank" rel="noopener noreferrer">LuxAlgo market-trackers-data</a> and public copies of House Stock Watcher, for older filings</li>
       <li><a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">congress-legislators</a>, for parties and committees</li>
+      <li><a href="https://data.wa.gov/d/ehbc-shxw" target="_blank" rel="noopener noreferrer">Washington State Public Disclosure Commission</a> and <a href="https://data.sfgov.org/d/mwqh-x2wn" target="_blank" rel="noopener noreferrer">San Francisco Ethics Commission</a>, for state and local statements</li>
       <li>Yahoo Finance, for prices</li>
     </ul>
 

@@ -262,7 +262,7 @@ test("more filters, saved views and month zoom", () => visit("", async (page) =>
 
 test("every tab fits a phone", () => visit("", async (page) => {
   await loaded(page);
-  for (const t of ["overview", "latest", "trades", "explore", "performance", "compare", "whatif"]) {
+  for (const t of ["overview", "latest", "trades", "explore", "performance", "compare", "whatif", "local"]) {
     await page.click(`#tab-${t}`);
     await page.waitForTimeout(500);
     await noSidewaysScroll(page);
@@ -359,4 +359,38 @@ test("Compare explains an unknown name and never shows one person twice", () => 
   await page.fill("#compare-a", "Michael McCaul");
   await page.keyboard.press("Tab");
   await page.waitForFunction(() => document.getElementById("compare-a").value === "Michael McCaul" && document.getElementById("compare-b").value !== "Michael McCaul");
+}));
+
+test("State & local: filters, typing, a stock's holders, details, links and export", () => visit("#tab=local", async (page) => {
+  const rows = page.locator("#view-local tbody .local__name");
+  await rows.first().waitFor();
+  assert.equal(await page.locator("#filterbar").isVisible(), false);
+  assert.equal(await rows.count(), 25);
+  const total = () => page.locator("#view-local .podium .kpi__value").first().innerText();
+  const all = await total();
+
+  await page.locator(".bars__row--held").first().click();
+  await page.waitForFunction(() => /held=/.test(location.hash));
+  assert.ok(+(await total()) < +all);
+  await page.click("[data-action=reset-local]");
+
+  await page.locator("[data-input=local-find]").pressSequentially("superior court", { delay: 60 });
+  await page.waitForFunction(() => /find=superior\+court/.test(location.hash));
+  assert.equal(await page.locator("[data-input=local-find]").inputValue(), "superior court");
+  assert.ok((await page.locator("#view-local tbody .col-office").allInnerTexts()).every((t) => /Superior Court/.test(t)));
+
+  await page.click("[data-action=set-place][data-value=SF]");
+  await page.click("[data-action=reset-local]");
+  await page.click("[data-action=set-place][data-value=SF]");
+  await page.waitForFunction(() => !document.querySelector("#view-local tbody a"));
+  const n = await rows.count();
+  assert.ok(n > 0 && n < 25);
+  await page.locator("[data-action=toggle-official]").first().click();
+  await page.waitForSelector(".local__worth");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#view-local [data-action=export-view]")]);
+  assert.equal(file.suggestedFilename(), "state-local-holdings.csv");
+
+  await page.waitForFunction(() => /Updated/.test(document.getElementById("sourceLabel").textContent), null, { timeout: 30_000 });
+  await page.locator("#view-local .ticker").first().click();
+  await page.waitForSelector("#drawerPanel .drawer__close");
 }));

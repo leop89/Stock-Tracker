@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { unpackTrades } from "../js/data/archive.js";
 import { ALL_FEED } from "../js/core/feeds.js";
+import { LEVELS, PLACES } from "../js/core/holdings.js";
 import { filingUrl } from "../js/data/filings.js";
 
 const ROOT = new URL("../", import.meta.url);
@@ -53,4 +54,20 @@ test("signals, saved lists, roster and feeds are usable", async () => {
   assert.ok(roster.legs.length > 400);
   const feed = await readFile(new URL(ALL_FEED, ROOT), "utf8");
   assert.ok(feed.startsWith("<?xml") && feed.trimEnd().endsWith("</feed>") && feed.includes("<entry>"));
+});
+
+test("state and local holdings: believable, known offices only, and nothing personal", async () => {
+  const json = await read("holdings.json"), old = before("holdings.json");
+  for (const place of Object.keys(PLACES)) {
+    const n = (j) => j.people.filter((p) => p.place === place).length;
+    assert.ok(n(json) >= (old ? n(old) * 0.6 : 1), `${place}: only ${n(json)} officials`);
+  }
+  const fields = ["name", "title", "body", "group", "place", "asOf", "other", "filed", "url", "holdings"];
+  const bad = json.people.filter((p) => !p.name || !p.title || !LEVELS[p.group] || !PLACES[p.place] || Object.keys(p).some((k) => !fields.includes(k)) || !/^\d{4}-\d\d-\d\d$/.test(p.asOf) || p.asOf > tomorrow
+    || !/^(https:\/\/my\.pdc\.wa\.gov\/.*)?$/.test(p.url) || !p.holdings.length || p.holdings.some(([t, low, high]) => !json.names[t] || !(low >= 0) || (high && high <= low)));
+  assert.deepEqual(bad.slice(0, 3), [], `${bad.length} broken entries`);
+  assert.doesNotMatch(json.people.map((p) => `${p.name} ${p.body}`).join("\n"), /@|\d{3}[-. ]\d{4}/, "contact details");
+  // Company names come from the site's own trades, never from what a filer typed.
+  const known = new Set((await Promise.all(["trades.json", "archive.json", "executive.json"].map(read))).flatMap(unpackTrades).map((t) => t.ticker));
+  assert.deepEqual(Object.keys(json.names).filter((t) => !known.has(t)), []);
 });

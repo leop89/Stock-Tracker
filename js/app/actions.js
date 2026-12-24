@@ -2,6 +2,7 @@
 import { SITE_URL, STORAGE, UI } from "../config.js";
 import { ALL_FEED, memberFeed, opml, tickerFeed } from "../core/feeds.js";
 import { DEFAULT_FILTERS, encodeState } from "../core/filters.js";
+import { LEVELS, PLACES } from "../core/holdings.js";
 import { areaLabel } from "../data/areas.js";
 import { stateName } from "../data/states.js";
 import { fmtInt, fmtMonth, msToISO } from "../lib/format.js";
@@ -25,8 +26,9 @@ function applyTheme(theme) {
 media.addEventListener?.("change", () => applyTheme(store.get().theme));
 
 export const setFilters = (patchF) => store.set((s) => ({ filters: { ...s.filters, ...patchF }, trades: { ...s.trades, page: 1 }, latest: { shown: UI.latestPageSize, open: [] } }));
-const toggleSort = (current, key, defaultDir = -1) => (current.key === key ? { key, dir: -current.dir } : { key, dir: ["member", "ticker", "company", "chamber", "rank"].includes(key) ? 1 : defaultDir });
+const toggleSort = (current, key, defaultDir = -1) => (current.key === key ? { key, dir: -current.dir } : { key, dir: ["member", "ticker", "company", "chamber", "rank", "name", "office"].includes(key) ? 1 : defaultDir });
 
+export const setLocal = (p) => store.set((s) => ({ local: { ...s.local, shown: UI.localPageSize, open: [], ...p } }));
 export const setWhatIf = (p) => store.set((s) => ({ whatif: { ...s.whatif, ...p } }));
 
 const watchlistFeeds = () => {
@@ -54,9 +56,10 @@ export function zoomToMonth(d) {
 const savedViews = () => prefs.get(STORAGE.views, []).filter((v) => typeof v?.name === "string" && typeof v?.hash === "string");
 function viewName(s) {
   const f = s.filters;
+  if (s.tab === "local" && !s.member && !s.stock) return [s.local.held && `Who owns ${s.local.held}`, s.local.find && `“${s.local.find}”`, PLACES[s.local.place], LEVELS[s.local.level]].filter(Boolean).join(", ") || "State & local";
   const parts = [s.member || s.stock, s.tab === "compare" && s.compare.a && s.compare.b ? `${s.compare.a} vs ${s.compare.b}` : "", s.tab === "whatif" && s.whatif.who ? `Copying ${s.whatif.who}` : "", f.q && `“${f.q}”`, f.ticker, { house: "House", senate: "Senate", executive: "Executive" }[f.chamber], { D: "Democrats", R: "Republicans", I: "Independents" }[f.party],
     f.state && stateName(f.state), f.industry && areaLabel(f.industry), f.committee && committeeName(f.committee), f.size !== "0" && `$${fmtInt(+f.size)}+`, f.watch && "Watchlist", f.late && "Late", f.overlap && "Overlap", f.range !== "all" && rangeLabel(f, data.anchor)].filter(Boolean);
-  return parts.join(", ") || { latest: "Latest", trades: "Trades", explore: "Explore", performance: "Performance", compare: "Compare", whatif: "What if" }[s.tab] || "";
+  return parts.join(", ") || { latest: "Latest", trades: "Trades", explore: "Explore", performance: "Performance", compare: "Compare", whatif: "What if", local: "State & local" }[s.tab] || "";
 }
 
 const pickRandom = (list) => list[Math.floor(Math.random() * list.length)];
@@ -144,6 +147,13 @@ export const actions = {
   },
   "copy-member": (el) => { hover.hide(); store.set({ tab: "whatif", member: "", stock: "" }); setWhatIf({ who: el.dataset.member, picksAll: false }); $("tab-whatif").scrollIntoView({ block: "center" }); },
   "copy-everyone": () => { setWhatIf({ who: "" }); requestAnimationFrame(() => $("whoInput")?.focus()); },
+  "set-place": (el) => setLocal({ place: el.dataset.value }),
+  "set-held": (el) => setLocal({ held: store.get().local.held === el.dataset.value ? "" : el.dataset.value }),
+  "reset-local": () => setLocal({ place: "all", level: "all", held: "", find: "" }),
+  "sort-local": (el) => setLocal({ sort: toggleSort(store.get().local.sort, el.dataset.key) }),
+  "more-officials": () => { const { shown, open } = store.get().local; setLocal({ shown: shown + UI.localPageSize, open }); },
+  "toggle-official": (el) => { const { shown, open } = store.get().local, k = el.dataset.key; setLocal({ shown, open: open.includes(k) ? open.filter((x) => x !== k) : [...open, k] }); },
+  "retry-local": () => store.set({ localStatus: "idle" }),
   "set-stake": (el) => setWhatIf({ stake: +el.dataset.value }),
   "set-exit": (el) => setWhatIf({ exit: !!el.dataset.value }),
   "sort-picks": (el) => setWhatIf({ pickSort: toggleSort(store.get().whatif.pickSort, el.dataset.key) }),

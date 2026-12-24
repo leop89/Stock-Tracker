@@ -8,6 +8,7 @@ import { applyFilters } from "../core/filters.js";
 import { stockMembers } from "../core/stock.js";
 import { AREA_LABELS } from "../data/areas.js";
 import { STATES, stateName } from "../data/states.js";
+import { mostHeld, selectPeople, sortPeople } from "../core/holdings.js";
 import { memoize } from "../lib/store.js";
 import { data, following, lastSeen, store, watchlist } from "./state.js";
 
@@ -91,6 +92,18 @@ export function copyView(s, rows) {
     totals: copyTotals(run.lots, stake), timeline: selectCopyTimeline(run.lots, stake), skipped: run,
     picks: who ? sortRows(run.lots, s.whatif.pickSort, { gain: (l) => l.ret, worth: (l) => l.ret, ticker: (l) => l.row.ticker, filed: (l) => l.row.filed }) : []
   };
+}
+
+const selectPool = memoize((local, place, level, held, find) => {
+  const { pool, shown } = selectPeople(local.people, { place, level, held, find });
+  return { pool, shown, top: mostHeld(pool) };
+});
+/** Everything the State & local tab shows. */
+export function selectLocal(s) {
+  if (s.localStatus !== "ready") return {};
+  const { place, level, held, find, sort } = s.local;
+  const { pool, shown, top } = selectPool(data.local, place, level, held, find);
+  return { pool, top, sorted: sortPeople(shown, sort), names: data.local.names, reviewed: data.local.reviewed };
 }
 
 export const selectNews = memoize((rowsVersion) => headlines(data.rows));

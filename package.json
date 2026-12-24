@@ -1,6 +1,6 @@
 {
   "name": "congressional-stock-tracker",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "private": true,
   "description": "Tracks U.S. House and Senate stock disclosures: late filings, committee overlap and performance vs the S&P 500.",
   "type": "module",

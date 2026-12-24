@@ -1,6 +1,6 @@
 // All tunable numbers and endpoints in one place.
 
-export const APP_VERSION = "4.1.0";
+export const APP_VERSION = "4.2.0";
 
 export const SITE_URL = "https://leop89.github.io/Stock-Tracker/";
 
@@ -13,6 +13,7 @@ export const ENDPOINTS = {
   prices: "./data/prices.json",
   history: "./data/history.json",
   signals: "./data/signals.json",
+  holdings: "./data/holdings.json", // state and local officials, loaded when that tab opens
   yahooPage: "https://finance.yahoo.com/quote/",
   congressMember: (slug, bioguide) => `https://www.congress.gov/member/${slug}/${bioguide}`
 };
@@ -51,6 +52,7 @@ export const UI = {
   latestPageSize: 15,
   latestPreviewRows: 5,
   leaderboardRows: 25,
+  localPageSize: 25,
   profileTradeRows: 40,
   chartMinMonths: 12,
   chartMaxMonths: 180,

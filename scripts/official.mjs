@@ -131,7 +131,7 @@ export function senateFilings(rows) {
 
 /* ---------- Shared shape ---------- */
 const BOILERPLATE = /\b(the|new|common|ordinary|registered|stock|shares?|(un)?sponsored|adrs?|ads|american depositary (receipts?|shares?)|class [a-z]|incorporated|inc|corporation|corp|company|co|limited|ltd|plc|llc|lp|nv|sa|ag|se|spa|asa|ab)\b/g;
-const nameKey = (s) => s.toLowerCase().replace(/&amp;|&/g, " and ").replace(/[.']/g, "").replace(/[^a-z0-9]+/g, " ").replace(BOILERPLATE, " ").replace(/\band\b/g, " ").replace(/\s+/g, " ").trim();
+export const nameKey = (s) => s.toLowerCase().replace(/&amp;|&/g, " and ").replace(/[.']/g, "").replace(/[^a-z0-9]+/g, " ").replace(BOILERPLATE, " ").replace(/\band\b/g, " ").replace(/\s+/g, " ").trim();
 
 /**
  * Look a company up by name among stocks the site already has. Only an exact match, once words

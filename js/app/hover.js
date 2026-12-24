@@ -32,7 +32,7 @@ export const hover = setupHoverCard({
         <dt>Last trade</dt><dd>${fmtDate(st.last)}</dd>
       </dl>
       <div class="hovercard__actions">
-        <button type="button" tabindex="-1" class="btn btn--sm" data-action="${isFiltered ? "clear-ticker" : "filter-ticker"}" data-ticker="${t}">${icon("filter", { size: 13 })}${isFiltered ? "Clear filter" : "Filter"}</button>
+        ${store.get().tab === "local" ? "" : html`<button type="button" tabindex="-1" class="btn btn--sm" data-action="${isFiltered ? "clear-ticker" : "filter-ticker"}" data-ticker="${t}">${icon("filter", { size: 13 })}${isFiltered ? "Clear filter" : "Filter"}</button>`}
         <button type="button" tabindex="-1" class="btn btn--sm" data-action="toggle-watch" data-ticker="${t}">${icon("star", { size: 13 })}${watchlist.has(t) ? "Unwatch" : "Watch"}</button>
         <a tabindex="-1" class="btn btn--sm" href="${yahooUrl(t)}" target="_blank" rel="noopener noreferrer">Yahoo ${icon("external", { size: 12 })}</a>
       </div>

@@ -70,6 +70,8 @@
   <link rel="modulepreload" href="js/data/states.js">
   <link rel="modulepreload" href="js/core/explore.js">
   <link rel="modulepreload" href="js/core/exports.js">
+  <link rel="modulepreload" href="js/core/holdings.js">
+  <link rel="modulepreload" href="js/ui/views/local.js">
   <link rel="modulepreload" href="js/ui/search.js">
   <link rel="modulepreload" href="js/ui/motion.js">
   <link rel="modulepreload" href="js/ui/views/hero.js">
@@ -99,7 +101,7 @@
 
   <header class="app-header">
     <div class="container app-header__inner">
-      <a class="brand" href="./">
+      <a class="brand" href="./" aria-label="Congressional Stock Tracker, home">
         <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
           <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa7ff"/><stop offset="1" stop-color="#3b6fe0"/></linearGradient></defs>
           <rect width="32" height="32" rx="8" fill="url(#bm)"/>
@@ -138,6 +140,7 @@
         <button type="button" role="tab" id="tab-performance" class="tab" data-action="set-tab" data-value="performance" aria-controls="view-performance"></button>
         <button type="button" role="tab" id="tab-compare" class="tab" data-action="set-tab" data-value="compare" aria-controls="view-compare"></button>
         <button type="button" role="tab" id="tab-whatif" class="tab" data-action="set-tab" data-value="whatif" aria-controls="view-whatif"></button>
+        <button type="button" role="tab" id="tab-local" class="tab" data-action="set-tab" data-value="local" aria-controls="view-local"></button>
       </div>
       <div class="tabs-meta" id="tabsMeta" aria-live="polite"></div>
     </div>
@@ -156,6 +159,7 @@
     <section id="view-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="-1" hidden></section>
     <section id="view-compare" role="tabpanel" aria-labelledby="tab-compare" tabindex="-1" hidden></section>
     <section id="view-whatif" role="tabpanel" aria-labelledby="tab-whatif" tabindex="-1" hidden></section>
+    <section id="view-local" role="tabpanel" aria-labelledby="tab-local" tabindex="-1" hidden></section>
   </main>
 
   <footer class="footer">

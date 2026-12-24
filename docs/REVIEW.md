@@ -227,3 +227,11 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - **Outage drill.** With the main source switched off and the data wound back to November 20, the backup recovered 3,511 of 3,843 House trades. Nearly all the rest were scanned from paper, 309 of them in one report. Rerun it with `node scripts/build-data.mjs --main-down`.
 - **Senate reader.** Many Senate reports leave the ticker box empty and print the symbol in the company name. Reading it there took the nine worst reports from about half to 97% (on 852 trades). With no symbol at all, an exact company-name match is used if it leads to one symbol.
 - **Senate site limits.** It refuses visitors who ask too fast, so the job waits two seconds between requests and asks again once, later, for any it was refused.
+
+# v4.2: state and local officials
+
+- **New tab, separate data.** Yearly statements of holdings from Washington State's and San Francisco's open data: 482 officials with at least one stock the site knows. They never mix with trades, signals or rankings.
+- **Privacy by construction.** The raw records hold home addresses, phone numbers and relatives' names. Nothing a filer typed is saved: a line counts only if it matches a known stock, and is shown under that stock's own name. Staff and volunteer boards are left out. Tests and the daily data check enforce this.
+- **Careful matching.** A symbol must also fit the name beside it, so "CASH" isn't read as Pathward Financial. 4,105 of 6,158 lines matched in Washington and 28 of 78 in San Francisco.
+- **Not included:** California. Its disclosure site asks automated tools to stay out.
+- **Default order** is by office, not by wealth, because the ranges are too wide to rank people fairly.

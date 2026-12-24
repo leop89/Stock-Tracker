@@ -31,7 +31,7 @@ function followURL() {
   if (next === lastHash) return;
   lastHash = next;
   const d = decodeState(next);
-  store.set((s) => ({ ...d, trades: { ...d.trades, sort: s.trades.sort }, whatif: { ...s.whatif, ...d.whatif } }));
+  store.set((s) => ({ ...d, trades: { ...d.trades, sort: s.trades.sort }, whatif: { ...s.whatif, ...d.whatif }, local: { ...s.local, ...d.local } }));
   shownPlace = { tab: d.tab, panel: d.member || d.stock };
   $("searchInput").value = d.filters.q;
 }

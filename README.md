@@ -21,6 +21,10 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
     <td><img src="docs/screenshots/performance.png" alt="Performance leaderboard"></td>
     <td><img src="docs/screenshots/trades.png" alt="Trades explorer"></td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/local.png" alt="State and local officials' holdings"></td>
+    <td></td>
+  </tr>
 </table>
 
 ## Features
@@ -40,11 +44,12 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 - **Member profiles:** committees, filing behavior, top tickers, yearly activity and recent trades with returns. They open in a drawer and can be deep-linked.
 - **Filters:** chamber, party, date range (presets or custom), watchlist (members and tickers), late filings, committee overlap, ticker and free-text search, with live counts on every toggle.
 - **What if:** what you'd have now if you'd copied a member (or everyone) the day after each disclosure, against the same money in the S&P 500. Pick the amount, hold or sell when they do, and see the result without the best stock.
+- **State & local:** what officials in Washington State and San Francisco own, from their yearly statements: the most widely owned stocks, who owns each one, and every official's holdings with a link to the original (Washington). Holdings in wide ranges, not trades, so they stay out of everything else on the site.
 - **Shareable state:** every view is a URL. `#tab=trades&chamber=senate&late=1&member=…` restores the exact screen.
 - **Ticker hover cards** with price, 1-month sparkline and filing stats. Click a ticker to filter by it.
 - **CSV export** of the tab you're looking at.
 - **Light and dark themes** that follow the OS by default.
-- **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>7</kbd> tabs, <kbd>r</kbd> random member, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
+- **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>8</kbd> tabs, <kbd>r</kbd> random member, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
 
 ## How the data works
 
@@ -54,6 +59,7 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
    Capitol Trades API ───────► data/trades.json    filed Jul 2026 onward
    congress-legislators ─────► data/roster.json    party + committees, current and former members
    Yahoo Finance ────────────► data/prices.json    closes on every trade date + last month
+   Washington + San Francisco ► data/holdings.json  yearly statements of state and local officials
  all of the above ─────────► feeds/*.xml         alert feeds, rewritten only when something changes
  Browser ── loads only these files (same origin, no third parties)
 ```
@@ -100,6 +106,7 @@ scripts/
   build-data.mjs      the scheduled data job
   official.mjs        reads House PDFs and Senate reports straight from the source
   executive.mjs       executive branch trades, from Open Cabinet's readings of OGE filings
+  holdings.mjs        state and local statements; drops everything personal before saving
   build-archive.mjs   the 2012 to mid-2026 archive (built once)
 tests/                unit tests, data checks and browser tests
 ```
@@ -128,7 +135,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 81 unit tests (`npm test`), 5 data checks (`npm run test:data`) and 24 browser tests (`npm run test:browser`) run in CI on every push. The daily job runs the data checks and browser tests on fresh data before publishing it; if any fail, the site keeps the last good data. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- 85 unit tests (`npm test`), 6 data checks (`npm run test:data`) and 25 browser tests (`npm run test:browser`) run in CI on every push. The daily job runs the data checks and browser tests on fresh data before publishing it; if any fail, the site keeps the last good data. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) covers every tab, the profile and stock pages and the menus in both themes. It shows one accepted moderate note: the alerts menu sits outside a page landmark.
 - Text contrast is at least 4.5:1 throughout, and the green/red chart colors differ enough in brightness to pass a colorblind separation check in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.
@@ -139,6 +146,7 @@ See [docs/REVIEW.md](docs/REVIEW.md) for a design and engineering review of the 
 
 - Capitol Trades' API and Yahoo's chart endpoint are unofficial and can change without notice. If Capitol Trades fails, new trades are read directly from House and Senate filings; prices have no backup. The daily job is the only thing that depends on them; if they break, the site keeps working on its last good data.
 - Executive branch trades depend on [Open Cabinet](https://github.com/tbrown034/open-cabinet) (MIT) reading scanned PDFs correctly. Only rows it cross-checked, whose company name matches one symbol, are used. Many officials' reports are released only on written request.
+- State and local statements cover Washington State and San Francisco only. About a third of the lines on Washington's can't be matched to a stock, and more in San Francisco; each person's details say how many.
 - Committee data covers **current** members only, so overlap is checked only for trades in the last two years.
 - The 2012–2026 archive relies on [LuxAlgo/market-trackers-data](https://github.com/LuxAlgo/market-trackers-data) (CC0) parsing the filings correctly.
 - Disclosures can lag trades by up to 45 days and sometimes contain errors. Verify anything important against the [House](https://disclosures-clerk.house.gov/FinancialDisclosure) and [Senate](https://efdsearch.senate.gov/search/) filings.

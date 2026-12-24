@@ -1,6 +1,7 @@
 // Loads the data files, and the big price history only when a screen needs it.
 import { ENDPOINTS } from "../config.js";
 import { enrich, latestDate } from "../core/analytics.js";
+import { preparePeople } from "../core/holdings.js";
 import { getDemoRoster, getDemoTrades } from "../data/demo.js";
 import { loadHistory, loadPrices } from "../data/prices.js";
 import { createRosterIndex } from "../data/roster.js";
@@ -14,7 +15,7 @@ import { data, store } from "./state.js";
 export async function load({ fresh = false, demo = false } = {}) {
   const run = (load.run = Symbol("load")); // a newer load supersedes this one
   load.fresh = fresh;
-  store.set({ loading: true, error: "", priceStatus: "loading", historyStatus: demo ? "error" : "idle" });
+  store.set({ loading: true, error: "", priceStatus: "loading", historyStatus: demo ? "error" : "idle", localStatus: "idle" });
   data.signals = null;
   // Extra, so the page doesn't wait for it and works without it.
   if (!demo) fetchJSON(ENDPOINTS.signals, { fresh }).then((x) => { if (load.run === run) { data.signals = x; store.set((s) => ({ signalsVersion: s.signalsVersion + 1 })); } }).catch(() => {});
@@ -60,5 +61,20 @@ export async function ensureHistory(s) {
     store.set({ historyStatus: "ready" });
   } catch {
     if (run === load.run) store.set({ historyStatus: "error" });
+  }
+}
+
+/** State and local statements don't depend on the trades, so they load on their own. */
+export async function ensureLocal(s) {
+  if (s.tab !== "local" || s.localStatus !== "idle") return;
+  const run = load.run;
+  store.set({ localStatus: "loading" });
+  try {
+    const json = await fetchJSON(ENDPOINTS.holdings, { fresh: load.fresh });
+    if (run !== load.run) return;
+    data.local = { people: preparePeople(json), names: json.names, reviewed: json.reviewed.WA };
+    store.set({ localStatus: "ready" });
+  } catch {
+    if (run === load.run) store.set({ localStatus: "error" });
   }
 }

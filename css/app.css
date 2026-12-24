@@ -565,6 +565,7 @@ tr.is-outlier td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .whatif__legend { margin-top: 10px; flex-wrap: wrap; }
 .whatif__notes { padding: 18px 20px; }
 .whatif__notes h3 { font-size: var(--text-md); font-weight: 620; }
+.whatif__notes a { text-decoration: underline; }
 .whatif__notes ul { margin: 8px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--text-sm); line-height: 1.7; }
 .key { width: 14px; height: 0; border-top: 2.5px solid; flex-shrink: 0; }
 .key--you { border-color: var(--accent); }
@@ -669,7 +670,7 @@ button.headline:hover { transform: translateY(-2px); background: rgba(18, 10, 64
 .bars__label { display: flex; align-items: center; gap: 6px; font-weight: 560; white-space: nowrap; overflow: hidden; }
 .bars__track { display: flex; gap: 2px; height: 14px; }
 .bars__track span { height: 100%; border-radius: 4px; }
-.bars__track .b { background: var(--buy); } .bars__track .s { background: var(--sell); } .bars__track .w { background: var(--amber); }
+.bars__track .b { background: var(--buy); } .bars__track .s { background: var(--sell); } .bars__track .w { background: var(--amber); } .bars__track .o { background: var(--accent); }
 .bars__value { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .favs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .favs { padding: 14px; border-radius: 12px; }
@@ -763,6 +764,39 @@ button.headline:hover { transform: translateY(-2px); background: rgba(18, 10, 64
 .prose table.data td { white-space: normal; padding-block: 10px; height: auto; }
 .prose table.data td:first-child { color: var(--text); white-space: nowrap; }
 .prose__note { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border); font-size: var(--text-sm); color: var(--text-3); }
+
+/* ---------- State & local ---------- */
+.local__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+.local__field .input { height: 36px; width: 210px; }
+.local__field--find .input { width: 270px; }
+.local__top { margin-bottom: var(--space-4); }
+.bars--two { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.bars .bars__row--held { grid-template-columns: 58px minmax(0, 1fr) 36px; }
+.local__name { font-weight: 600; }
+.local__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+table.data--local td { padding-block: 9px; }
+table.data--local tr:has(.local__list) td { vertical-align: top; }
+table.data--local .col-holdings { width: 42%; white-space: normal; }
+.local__list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
+.local__list .ticker { justify-self: start; }
+.local__list li { display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.local__list .asset { white-space: nowrap; max-width: none; }
+.local__worth { font-variant-numeric: tabular-nums; font-size: var(--text-sm); white-space: nowrap; }
+.local__other { font-size: var(--text-sm); color: var(--text-3); margin: 6px 0; }
+#view-local .whatif__notes { margin-top: var(--space-4); }
+@media (max-width: 760px) {
+  .local__field, .local__field .input { width: 100%; }
+  .bars--two { grid-template-columns: minmax(0, 1fr); }
+  table.data--local thead { display: none; }
+  table.data--local, table.data--local tbody { display: block; }
+  table.data--local tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  table.data--local tr:last-child { border-bottom: 0; }
+  table.data--local td, table.data--local td:first-child, table.data--local td:last-child { display: block; height: auto; padding: 0; border: 0; white-space: normal; }
+  table.data--local .col-stocks { display: none; }
+  table.data--local .col-value { grid-column: 2; grid-row: 1; font-size: var(--text-sm); }
+  table.data--local .col-asof { grid-column: 2; grid-row: 2; text-align: right; font-size: var(--text-sm); }
+  table.data--local .col-holdings { grid-column: 1 / -1; width: auto; margin-top: 6px; }
+}
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1240px) {

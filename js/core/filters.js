@@ -1,4 +1,5 @@
 // Filter model + pure filtering, and the URL encoding of UI state.
+import { LEVELS, PLACES } from "./holdings.js";
 import { addDays } from "../lib/format.js";
 import { STAKES } from "../config.js";
 import { STATES } from "../data/states.js";
@@ -106,15 +107,16 @@ export function activeFilterCount(f) {
 /* ---------- URL state ---------- */
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-export const TABS = ["overview", "latest", "trades", "explore", "performance", "compare", "whatif"];
+export const TABS = ["overview", "latest", "trades", "explore", "performance", "compare", "whatif", "local"];
 const SIDES = ["all", "buy", "sell"];
 
 /**
  * Serialize the shareable parts of state to a hash string (no leading #).
  * @param {{filters:object, tab:string, trades:{side:string,outliers:boolean,page:number}, member:string, stock?:string,
- *   whatif?:{who?:string,stake?:number,exit?:boolean}, compare?:{a?:string,b?:string}}} state
+ *   whatif?:{who?:string,stake?:number,exit?:boolean}, compare?:{a?:string,b?:string},
+ *   local?:{place?:string,level?:string,held?:string,find?:string}}} state
  */
-export function encodeState({ filters, tab, trades, member, stock = "", whatif = {}, compare = {} }) {
+export function encodeState({ filters, tab, trades, member, stock = "", whatif = {}, compare = {}, local = {} }) {
   const p = new URLSearchParams();
   if (tab !== "overview") p.set("tab", tab);
   for (const [k, def] of Object.entries(DEFAULT_FILTERS)) {
@@ -131,6 +133,10 @@ export function encodeState({ filters, tab, trades, member, stock = "", whatif =
   if (whatif.exit) p.set("exit", "1");
   if (compare.a) p.set("a", compare.a);
   if (compare.b) p.set("b", compare.b);
+  if (local.place && local.place !== "all") p.set("place", local.place);
+  if (local.level && local.level !== "all") p.set("level", local.level);
+  if (local.held) p.set("held", local.held);
+  if (local.find) p.set("find", local.find);
   if (member) p.set("member", member);
   if (stock) p.set("stock", stock);
   return p.toString();
@@ -176,6 +182,7 @@ export function decodeState(hash) {
       exit: p.get("exit") === "1"
     },
     compare: { a: (p.get("a") || "").slice(0, 80), b: (p.get("b") || "").slice(0, 80) },
+    local: { place: pick("place", ["all", ...Object.keys(PLACES)], "all"), level: pick("level", ["all", ...Object.keys(LEVELS)], "all"), held: cleanTicker(p.get("held")), find: (p.get("find") || "").slice(0, 80) },
     member: (p.get("member") || "").slice(0, 80),
     stock: p.get("member") ? "" : cleanTicker(p.get("stock"))
   };

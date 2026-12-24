@@ -22,6 +22,7 @@ export const data = {
   prices: null,        // {TICKER: {t, c}} once loaded
   signals: null,       // today's top buy signals and their track record
   history: null,       // {TICKER: {t, c, m0, m}}, loaded when the What if tab first opens
+  local: null,         // state and local officials: {people, names, reviewed}, loaded when that tab first opens
   earliest: "",
   anchor: ""
 };
@@ -34,6 +35,8 @@ export const store = createStore({
   lbSort: { key: "rank", dir: 1 },
   lbAll: false,
   whatif: { ...initial.whatif, rankSort: { key: "rank", dir: 1 }, pickSort: { key: "gain", dir: -1 }, rankAll: false, picksAll: false },
+  local: { ...initial.local, sort: { key: "office", dir: 1 }, shown: UI.localPageSize, open: [] },
+  localStatus: "idle", // idle | loading | ready | error
   historyStatus: "idle", // idle | loading | ready | error
   theme: savedTheme,
   chartMode: "chart",

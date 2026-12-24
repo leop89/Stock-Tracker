@@ -25,6 +25,7 @@ import { buildSignals, firstListed, recordList, liveRecord } from "../js/core/si
 import { buildFeeds } from "../js/core/feeds.js";
 import { buildArchive } from "./build-archive.mjs";
 import { officialSource, symbolFinder, READER } from "./official.mjs";
+import { buildHoldings } from "./holdings.mjs";
 import { REPO, FILES, officialFile, executiveTrades } from "./executive.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -395,6 +396,7 @@ await step("archive", ensureArchive);
 await step("trades", async () => ({ count: (await buildTrades()).length }));
 await step("executive", buildExecutive);
 if (!args.has("--skip-prices")) await step("prices", async () => buildPrices(await allTrades()));
+await step("holdings", async () => { const json = await buildHoldings({ known: await allTrades(), userAgent: UA, log }); await writeJSON(join(DATA, "holdings.json"), json); return { count: json.people.length }; });
 await step("feeds", writeFeeds);
 await step("signals", writeSignals);
 

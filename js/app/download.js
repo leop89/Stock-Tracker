@@ -1,11 +1,12 @@
 // CSV exports and copying links.
 import { sortRows } from "../core/analytics.js";
 import { compareTable, mapTable, tradesTable } from "../core/exports.js";
+import { holdingsTable } from "../core/holdings.js";
 import { filingUrl } from "../data/filings.js";
 import { DAY_MS, msToISO } from "../lib/format.js";
 import { toast } from "../ui/overlays.js";
-import { copyView, filtered, perfFor, selectLatest, selectLeaderboard, selectMap, selectOverview, selectPair, tradeList } from "./selectors.js";
-import { store } from "./state.js";
+import { copyView, filtered, perfFor, selectLatest, selectLeaderboard, selectLocal, selectMap, selectOverview, selectPair, tradeList } from "./selectors.js";
+import { data, store } from "./state.js";
 import { syncURL } from "./url.js";
 
 export function download(filename, text, type) {
@@ -31,6 +32,12 @@ const saveTable = ({ name, header, rows }) => downloadCSV(name, header, rows);
 
 export function exportView() {
   const s = store.get();
+  if (s.tab === "local") {
+    if (s.localStatus !== "ready") return;
+    saveTable(holdingsTable(selectLocal(s).sorted, data.local.names));
+    toast("CSV downloaded", "download");
+    return;
+  }
   if (s.loading) return;
   const { rows } = filtered();
   if (s.tab === "performance") {

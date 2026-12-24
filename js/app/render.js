@@ -15,6 +15,7 @@ import { renderExplore } from "../ui/views/explore.js";
 import { renderFilterbar } from "../ui/views/filterbar.js";
 import { renderHero } from "../ui/views/hero.js";
 import { renderLatest } from "../ui/views/latest.js";
+import { renderLocal } from "../ui/views/local.js";
 import { renderOverview } from "../ui/views/overview.js";
 import { renderPerformance } from "../ui/views/performance.js";
 import { renderStock } from "../ui/views/stock.js";
@@ -23,7 +24,7 @@ import { renderWhatIf } from "../ui/views/whatif.js";
 import { zoomToMonth } from "./actions.js";
 import { $, lastHTML, patch } from "./dom.js";
 import { hover } from "./hover.js";
-import { committeeName, copyView, filtered, isNew, officialTitle, perfFor, selectExplore, selectFeedTickers, selectIdeas, selectLatest, selectLeaderboard, selectMap, selectNames, selectNewCount, selectNews, selectOverview, selectPair, selectStock, selectSummary, tradeList } from "./selectors.js";
+import { committeeName, copyView, filtered, isNew, officialTitle, perfFor, selectExplore, selectFeedTickers, selectIdeas, selectLatest, selectLeaderboard, selectLocal, selectMap, selectNames, selectNewCount, selectNews, selectOverview, selectPair, selectStock, selectSummary, tradeList } from "./selectors.js";
 import { data, following, prefs, watchlist } from "./state.js";
 
 function renderHeader(s) {
@@ -59,7 +60,8 @@ function renderTabs(s, rows) {
     { id: "explore", label: "Explore", i: "map" },
     { id: "performance", label: "Performance", i: "trophy" },
     { id: "compare", label: "Compare", i: "versus" },
-    { id: "whatif", label: "What if", i: "trend" }
+    { id: "whatif", label: "What if", i: "trend" },
+    { id: "local", label: "State & local", i: "landmark" }
   ];
   for (const t of tabs) {
     const el = $(`tab-${t.id}`);
@@ -75,7 +77,7 @@ function renderTabs(s, rows) {
     const el = $(`tab-${s.tab}`), row = el.parentElement;
     row.scrollLeft = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2;
   }
-  const sum = s.loading ? null : selectSummary(rows);
+  const sum = s.loading || s.tab === "local" ? null : selectSummary(rows);
   patch($("tabsMeta"), !sum ? "" : s.tab === "overview" ? (sum.count ? html`${fmtDate(sum.first)} – ${fmtDate(sum.last)}` : "") : html`<strong>${fmtInt(sum.count)}</strong> trades · <strong>${fmtInt(sum.members)}</strong> people · <strong>${fmtMoney(sum.volume)}</strong> est. volume`);
 }
 
@@ -122,6 +124,8 @@ function renderActiveView(s, rows) {
     const changed = patch(el, renderWhatIf({ ...v, mode: s.chartMode, width: (el.clientWidth || 1000) - 38 }));
     const wrap = changed && $("valueChart");
     if (wrap) attachChartTips(wrap, (i) => v.timeline[i], valueTip);
+  } else if (s.tab === "local") {
+    patch($("view-local"), renderLocal({ status: s.localStatus, local: s.local, ...selectLocal(s) }));
   } else {
     const lb = selectLeaderboard(rows, s.priceStatus);
     patch($("view-performance"), renderPerformance({ ...lb, sorted: sortRows(lb.rows, s.lbSort), sort: s.lbSort, showAll: s.lbAll, status: s.loading ? "loading" : s.priceStatus }));
@@ -183,10 +187,11 @@ export function render(s) {
   $("hero").hidden = !home;
   $("altTitle").hidden = home;
   if (home) patch($("hero"), renderHero({ news: s.loading ? null : selectNews(s.rowsVersion), loading: s.loading, paused: s.strip === "paused", total: s.loading ? 0 : data.rows.length }));
-  const view = { explore: "Explore", compare: "Compare", latest: "Latest", trades: "Trades", performance: "Performance", whatif: "What if you'd copied them?" }[s.tab];
+  const view = { explore: "Explore", compare: "Compare", latest: "Latest", trades: "Trades", performance: "Performance", whatif: "What if you'd copied them?", local: "State and local officials" }[s.tab];
   document.title = [s.member || s.stock || view, "Congressional Stock Tracker"].filter(Boolean).join(" · ");
   renderHeader(s);
   renderNotice(s);
+  $("filterbar").hidden = s.tab === "local"; // that tab isn't about trades and has its own filters
   patch($("filterbar"), renderFilterbar({ filters: s.filters, anchor: data.anchor, counts, rosterReady: s.hasCommittees, committeeName }));
   renderTabs(s, rows);
   renderActiveView(s, rows);

@@ -32,7 +32,7 @@ export function closeMenu({ restoreFocus = true } = {}) {
   if (restoreFocus && document.contains(trigger)) trigger.focus({ preventScroll: true });
 }
 
-export function isMenuOpen(id) { return current?.id === id; }
+export const isMenuOpen = () => !!current;
 
 /** Re-render the open menu's contents in place (e.g. after a state change). */
 export function refreshMenu() {

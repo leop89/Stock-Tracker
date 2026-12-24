@@ -46,36 +46,45 @@ export function resolveRange(filters, anchorISO) {
   return preset?.days ? { from: addDays(anchorISO, -preset.days + 1), to: anchorISO } : { from: "", to: "" };
 }
 
+/** Turn the filters into tests on a row; a filter that is off adds no test. */
+function rowTests(f, { from, to }) {
+  const chamber = { house: "House", senate: "Senate", executive: "Executive" }[f.chamber];
+  const size = +f.size, q = f.q.trim().toLowerCase();
+  const tests = [];
+  if (chamber) tests.push((r) => r.chamber === chamber);
+  if (f.party !== "all") tests.push((r) => r.party === f.party);
+  if (from) tests.push((r) => r.date >= from);
+  if (to) tests.push((r) => r.date <= to);
+  if (f.ticker) tests.push((r) => r.ticker === f.ticker);
+  if (f.state) tests.push((r) => r.state === f.state);
+  if (size) tests.push((r) => r.amount > size);
+  if (f.industry) tests.push(f.industry === "other" ? (r) => !r.areas.length : (r) => r.areas.includes(f.industry));
+  if (f.committee) { // committee lists are shared by all of a person's rows
+    const sits = remember((list) => list.some((c) => c.id === f.committee));
+    tests.push((r) => sits(r.committees));
+  }
+  if (q) { // names and companies repeat, so test each distinct string once
+    const has = remember((text) => text.toLowerCase().includes(q));
+    tests.push((r) => has(r.ticker) || has(r.member) || has(r.company));
+  }
+  return tests;
+}
+
+function remember(fn) {
+  const seen = new Map();
+  return (x) => { let v = seen.get(x); if (v === undefined) seen.set(x, (v = fn(x))); return v; };
+}
+
 /**
  * One pass over the data: the rows that match, plus how many each toggle would match
  * given every other filter (for the counts on the toggle chips).
  */
 export function applyFilters(rows, filters, { anchor = "", watchlist = new Set(), following = new Set() } = {}) {
-  const { from, to } = resolveRange(filters, anchor);
-  const { party, ticker, watch, late, overlap, state, industry, committee } = filters;
-  const size = +filters.size;
-  const sits = new Map(); // committee lists are shared by all of a member's rows
-  const chamber = { house: "House", senate: "Senate", executive: "Executive" }[filters.chamber];
-  const q = filters.q.trim().toLowerCase();
-  const seen = new Map(); // names and companies repeat, so test each distinct string once
-  const has = (text) => { let hit = seen.get(text); if (hit === undefined) seen.set(text, (hit = text.toLowerCase().includes(q))); return hit; };
-  const out = [];
-  const counts = { watch: 0, late: 0, overlap: 0 };
+  const tests = rowTests(filters, resolveRange(filters, anchor));
+  const { watch, late, overlap } = filters;
+  const out = [], counts = { watch: 0, late: 0, overlap: 0 };
   for (const r of rows) {
-    if (chamber && r.chamber !== chamber) continue;
-    if (party !== "all" && r.party !== party) continue;
-    if (from && r.date < from) continue;
-    if (to && r.date > to) continue;
-    if (ticker && r.ticker !== ticker) continue;
-    if (state && r.state !== state) continue;
-    if (size && r.amount <= size) continue;
-    if (industry && !(industry === "other" ? !r.areas.length : r.areas.includes(industry))) continue;
-    if (committee) {
-      let on = sits.get(r.committees);
-      if (on === undefined) sits.set(r.committees, (on = r.committees.some((c) => c.id === committee)));
-      if (!on) continue;
-    }
-    if (q && !has(r.ticker) && !has(r.member) && !has(r.company)) continue;
+    if (!tests.every((test) => test(r))) continue;
     const isWatched = watchlist.has(r.ticker) || following.has(r.member), isOverlap = r.overlap.length > 0;
     if (isWatched) counts.watch++;
     if (r.late) counts.late++;
@@ -100,7 +109,11 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const TABS = ["overview", "latest", "trades", "explore", "performance", "compare", "whatif"];
 const SIDES = ["all", "buy", "sell"];
 
-/** Serialize the shareable parts of state to a hash string (no leading #). */
+/**
+ * Serialize the shareable parts of state to a hash string (no leading #).
+ * @param {{filters:object, tab:string, trades:{side:string,outliers:boolean,page:number}, member:string, stock?:string,
+ *   whatif?:{who?:string,stake?:number,exit?:boolean}, compare?:{a?:string,b?:string}}} state
+ */
 export function encodeState({ filters, tab, trades, member, stock = "", whatif = {}, compare = {} }) {
   const p = new URLSearchParams();
   if (tab !== "overview") p.set("tab", tab);
@@ -123,7 +136,7 @@ export function encodeState({ filters, tab, trades, member, stock = "", whatif =
   return p.toString();
 }
 
-const cleanTicker = (t) => (t || "").toUpperCase().replace(/[^A-Z0-9.$\-]/g, "").slice(0, 10);
+const cleanTicker = (t) => (t || "").toUpperCase().replace(/[^A-Z0-9.$-]/g, "").slice(0, 10);
 
 /** Parse a hash string into a validated state patch. Unknown or bad values fall back to defaults. */
 export function decodeState(hash) {

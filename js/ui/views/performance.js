@@ -17,8 +17,8 @@ export function renderPerformance({ rows, sorted, sort, buys, options, priced, s
     </ul>
   </section>`;
 
-  if (status === "loading") return html`${hero}<section class="card" style="margin-top:16px">${C.table({ columns: Array.from({ length: 9 }, () => ({ label: "" })), rows: [], loading: true })}</section>`;
-  if (status === "error") return html`${hero}<section class="card" style="margin-top:16px">${C.empty({ iconName: "alert", title: "Prices aren't available", text: "Performance needs price data, which didn't load. Try refreshing." })}</section>`;
+  if (status === "loading") return html`${hero}<section class="card" data-css="margin-top:16px">${C.table({ columns: Array.from({ length: 9 }, () => ({ label: "" })), rows: [], loading: true })}</section>`;
+  if (status === "error") return html`${hero}<section class="card" data-css="margin-top:16px">${C.empty({ iconName: "alert", title: "Prices aren't available", text: "Performance needs price data, which didn't load. Try refreshing." })}</section>`;
 
   const note = `${plural(rows.length, "person", "people")} with at least ${RULES.leaderboardMinBuys} priced buys in ${RULES.leaderboardMinStocks} or more stocks. ${fmtInt(priced)} of ${fmtInt(buys)} buys could be priced${options ? `; ${plural(options, "option trade")} left out` : ""}.`;
   const shown = showAll ? sorted : sorted.slice(0, UI.leaderboardRows);
@@ -39,7 +39,7 @@ export function renderPerformance({ rows, sorted, sort, buys, options, priced, s
   ];
 
   return html`${hero}
-    <div class="podium" style="margin-top:16px">
+    <div class="podium" data-css="margin-top:16px">
       ${C.kpi({ label: "Top performer", iconName: "trophy", value: best ? best.member : "—", sub: best ? `${fmtPts(best.excess)} vs S&P, ${best.n} buys in ${plural(best.stocks, "stock")}` : "" })}
       ${C.kpi({ label: "Most consistent", iconName: "check", value: beat ? beat.member : "—", sub: beat ? `${Math.round(beat.beatRate * 100)}% of ${beat.n} buys beat it · ${plural(beat.stocks, "stock")}` : "" })}
       ${C.kpi({ label: "Beating the market", iconName: "users", value: rows.length ? `${Math.round(share * 100)}%` : "—", sub: `of ${fmtInt(rows.length)} ranked people` })}

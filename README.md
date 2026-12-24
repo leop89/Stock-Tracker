@@ -27,6 +27,7 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 
 - **Top 5 buy signals:** the stocks members are buying more than selling in the last 90 days of disclosures, with very active traders counting for less. Shown next to a test of the rule since 2015 and a live record of every list published (`data/picks.json`).
 - **Stock pages:** select any ticker for its price chart with members' buys and sells marked on it, who trades it, and every trade.
+- **Three groups:** the House and Senate since 2012, and the executive branch (the president, cabinet and other senior officials), mostly since 2025.
 - **Overview:** KPIs, monthly buy/sell activity (chart or table), buy and sell volume by party and the 20 most-traded tickers. Select a month in the chart to zoom in. A headline panel and moving strip show what stands out in the last 30 days.
 - **Explore:** a market map of the 70 most-traded stocks, a state map, industry totals, each party's favorite stocks and the slowest members to disclose. Everything opens a page or sets a filter.
 - **Compare:** two members side by side: trades, results, timing, years, industries and the stocks they share.
@@ -81,7 +82,7 @@ The browser and the job share the same normalizers (`js/data/normalize.js`, `js/
 
 ## Architecture
 
-No framework and no build step: native ES modules, about 5,000 lines including CSS.
+No framework and no build step: native ES modules, about 5,500 lines including CSS.
 
 ```
 index.html            static shell (header, filter bar, tabs, drawer)
@@ -89,13 +90,18 @@ css/tokens.css        design tokens: light + dark themes, validated chart colors
 css/app.css           components and views
 js/
   config.js           every endpoint, rule and tunable in one place
-  main.js             controller: store, selectors, render loop, actions, URL sync
+  main.js             starts the app
+  app/                state, selectors, render, actions, events, url, load, download, hover
   lib/                html (escape-by-default templates), store, format, net
   data/               sources, archive (packed files), normalize, roster, prices, areas, demo
   core/               analytics, explore, filters, feeds: pure functions, fully unit-tested
   ui/                 icons, components, menus, overlays, charts, search, motion, views/*
-scripts/build-data.mjs  the scheduled data job
-tests/                node --test unit tests
+scripts/
+  build-data.mjs      the scheduled data job
+  official.mjs        reads House PDFs and Senate reports straight from the source
+  executive.mjs       executive branch trades, from Open Cabinet's readings of OGE filings
+  build-archive.mjs   the 2012 to mid-2026 archive (built once)
+tests/                unit tests, data checks and browser tests
 ```
 
 Design decisions worth knowing:
@@ -122,7 +128,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 74 unit tests (`npm test`), 4 data checks (`npm run test:data`) and 20 browser tests (`npm run test:browser`) run in CI on every push. The daily job runs the data checks and browser tests on fresh data before publishing it; if any fail, the site keeps the last good data. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- 80 unit tests (`npm test`), 5 data checks (`npm run test:data`) and 24 browser tests (`npm run test:browser`) run in CI on every push. The daily job runs the data checks and browser tests on fresh data before publishing it; if any fail, the site keeps the last good data. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) covers every tab, the profile and stock pages and the menus in both themes. It shows one accepted moderate note: the alerts menu sits outside a page landmark.
 - Text contrast is at least 4.5:1 throughout, and the green/red chart colors differ enough in brightness to pass a colorblind separation check in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.
@@ -131,7 +137,8 @@ See [docs/REVIEW.md](docs/REVIEW.md) for a design and engineering review of the 
 
 ## Limitations
 
-- Capitol Trades' API and Yahoo's chart endpoint are unofficial and can change without notice. The daily job is the only thing that depends on them; if they break, the site keeps working on its last good data.
+- Capitol Trades' API and Yahoo's chart endpoint are unofficial and can change without notice. If Capitol Trades fails, new trades are read directly from House and Senate filings; prices have no backup. The daily job is the only thing that depends on them; if they break, the site keeps working on its last good data.
+- Executive branch trades depend on [Open Cabinet](https://github.com/tbrown034/open-cabinet) (MIT) reading scanned PDFs correctly. Only rows it cross-checked, whose company name matches one symbol, are used. Many officials' reports are released only on written request.
 - Committee data covers **current** members only, so overlap is checked only for trades in the last two years.
 - The 2012–2026 archive relies on [LuxAlgo/market-trackers-data](https://github.com/LuxAlgo/market-trackers-data) (CC0) parsing the filings correctly.
 - Disclosures can lag trades by up to 45 days and sometimes contain errors. Verify anything important against the [House](https://disclosures-clerk.house.gov/FinancialDisclosure) and [Senate](https://efdsearch.senate.gov/search/) filings.

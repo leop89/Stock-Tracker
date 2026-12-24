@@ -62,7 +62,7 @@ export function overlap(row) {
 
 export function perf(p, type) {
   if (!isBuy(type) && !isSell(type)) return html`<span class="is-muted">—</span>`;
-  if (p === undefined) return html`<span class="skel" style="width:58px;height:12px;margin-left:auto"></span>`;
+  if (p === undefined) return html`<span class="skel" data-css="width:58px;height:12px;margin-left:auto"></span>`;
   if (p === null) return html`<span class="is-muted" title="Not scored: options, and stocks with no price history">n/a</span>`;
   return html`<span class="perf" title="Stock ${fmtPct(p.ret)} since they ${isSell(type) ? "sold" : "bought"}; S&P 500 ${fmtPct(p.bench)} over the same period">
     <span class="${signClass(p.ret)}">${fmtPct(p.ret)}</span>
@@ -74,7 +74,7 @@ export function zscore(z) {
   const hot = z >= RULES.outlierZ;
   const pct = Math.max(4, Math.min(100, ((z + 2) / 5) * 100));
   return html`<span class="zscore ${hot ? "is-hot" : ""}" title="Trade size vs all filings (z-score of log amount)${hot ? ": unusually large" : ""}">
-    <span class="zscore__bar"><span style="width:${pct.toFixed(0)}%"></span></span>${z.toFixed(1)}σ</span>`;
+    <span class="zscore__bar"><span data-css="width:${pct.toFixed(0)}%"></span></span>${z.toFixed(1)}σ</span>`;
 }
 
 export function empty({ iconName = "search", title, text = "", small = false, action = null }) {
@@ -86,13 +86,13 @@ export function kpi({ label, iconName, value, sub = "", meter = null, tone = "" 
     <div class="kpi__label">${iconName ? icon(iconName, { size: 15 }) : ""}${label}</div>
     <div class="kpi__value ${tone}">${value}</div>
     ${sub ? html`<div class="kpi__sub">${sub}</div>` : ""}
-    ${meter ? html`<div class="kpi__meter" aria-hidden="true">${meter.map((m) => html`<span style="width:${(m.share * 100).toFixed(1)}%;background:${raw(m.color)}"></span>`)}</div>` : ""}
+    ${meter ? html`<div class="kpi__meter" aria-hidden="true">${meter.map((m) => html`<span data-css="width:${(m.share * 100).toFixed(1)}%;background:${raw(m.color)}"></span>`)}</div>` : ""}
   </div>`;
 }
 
 export function skeletonRows(cols, rows = 8) {
   return Array.from({ length: rows }, (_, r) =>
-    html`<tr>${Array.from({ length: cols }, (_, c) => html`<td><span class="skel" style="width:${40 + ((r * 7 + c * 13) % 50)}%;height:12px"></span></td>`)}</tr>`);
+    html`<tr>${Array.from({ length: cols }, (_, c) => html`<td><span class="skel" data-css="width:${40 + ((r * 7 + c * 13) % 50)}%;height:12px"></span></td>`)}</tr>`);
 }
 
 /**

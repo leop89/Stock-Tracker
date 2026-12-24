@@ -12,8 +12,8 @@ function picker(side, value) {
   return html`<label class="versus__pick"><span class="sr-only">${n}</span><input class="input" id="compare-${side}" list="compareList" value="${value}" placeholder="${n} (type a name)" autocomplete="off" spellcheck="false" data-change="compare" data-side="${side}"></label>`;
 }
 
-function person(p, side) {
-  if (!p) return html`<div class="versus__person is-empty"><span class="drawer__avatar" aria-hidden="true">?</span><p>Pick a person</p></div>`;
+function person(p, typed) {
+  if (!p) return html`<div class="versus__person is-empty"><span class="drawer__avatar" aria-hidden="true">?</span><p>${typed ? `No one called “${typed}” has trades here. Check the spelling, or pick from the list.` : "Pick a person"}</p></div>`;
   return html`<div class="versus__person"><span class="drawer__avatar avatar--${p.party.replace("/", "")}" aria-hidden="true">${C.initials(p.name)}</span>
     <div>${C.member(p.name)} ${C.party(p.party)}<p>${p.title || [p.chamber, p.state].filter(Boolean).join(" · ")}</p></div></div>`;
 }
@@ -22,16 +22,16 @@ function person(p, side) {
 function mirror(title, iconName, rows, label, format) {
   const max = Math.max(1, ...rows.flatMap((r) => [r.a, r.b]));
   return html`<section class="card" aria-label="${title}"><div class="card__head"><h3 class="card__title">${icon(iconName, { size: 15 })}${title}</h3></div>
-    <div class="card__body mirror">${rows.map((r) => html`<div class="mirror__row"><span class="mirror__val">${r.a ? format(r.a) : "—"}</span><span class="mirror__bar mirror__bar--a"><span style="width:${width(r.a, max)}"></span></span><span class="mirror__label">${label(r.key)}</span><span class="mirror__bar mirror__bar--b"><span style="width:${width(r.b, max)}"></span></span><span class="mirror__val">${r.b ? format(r.b) : "—"}</span></div>`)}</div></section>`;
+    <div class="card__body mirror">${rows.map((r) => html`<div class="mirror__row"><span class="mirror__val">${r.a ? format(r.a) : "—"}</span><span class="mirror__bar mirror__bar--a"><span data-css="width:${width(r.a, max)}"></span></span><span class="mirror__label">${label(r.key)}</span><span class="mirror__bar mirror__bar--b"><span data-css="width:${width(r.b, max)}"></span></span><span class="mirror__val">${r.b ? format(r.b) : "—"}</span></div>`)}</div></section>`;
 }
 
-export function renderCompare({ loading, names, a, b, cmp, ideas }) {
-  if (loading) return html`<section class="card"><div class="card__body"><span class="skel" style="height:300px"></span></div></section>`;
+export function renderCompare({ loading, typed, names, a, b, cmp, ideas }) {
+  if (loading) return html`<section class="card"><div class="card__body"><span class="skel" data-css="height:300px"></span></div></section>`;
   const head = html`<section class="card versus" aria-labelledby="versus-title">
     <h2 id="versus-title">Compare two people</h2>
-    <div class="versus__row"><div class="versus__side versus__side--a">${picker("a", a?.name ?? "")}${person(a, "a")}</div>
+    <div class="versus__row"><div class="versus__side versus__side--a">${picker("a", a?.name ?? "")}${person(a, typed.a)}</div>
       <button type="button" class="versus__badge" data-action="swap-compare" aria-label="VS, swap the two people" title="Swap">VS</button>
-      <div class="versus__side versus__side--b">${picker("b", b?.name ?? "")}${person(b, "b")}</div></div>
+      <div class="versus__side versus__side--b">${picker("b", b?.name ?? "")}${person(b, typed.b)}</div></div>
     <datalist id="compareList">${names.map((n) => html`<option value="${n}"></option>`)}</datalist>
     <div class="versus__ideas"><span>Try</span>${ideas.map(([x, y]) => html`<button type="button" class="btn btn--sm" data-action="compare-pair" data-a="${x}" data-b="${y}">${x} vs ${y}</button>`)}<button type="button" class="btn btn--sm" data-action="compare-random">${icon("dice", { size: 14 })}Random pair</button></div>
   </section>`;

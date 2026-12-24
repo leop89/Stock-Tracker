@@ -313,3 +313,50 @@ test("Latest, Explore and Compare export what they show", () => visit("#tab=late
   const trades = (await page.locator(".facts td").first().innerText()).replace(/,/g, "");
   assert.equal(pair.lines[1].split(",")[2], trades);
 }));
+
+test("executive branch: filter, titles, and people who moved from Congress", () => visit("#chamber=executive&tab=trades", async (page) => {
+  await loaded(page);
+  await page.waitForSelector("#view-trades tbody .member");
+  assert.deepEqual([...new Set(await page.locator("#view-trades tbody .cell-stack small").allInnerTexts())].filter((t) => /House|Senate/.test(t)), []);
+  assert.match(await page.locator("#view-trades a.filing-link").first().getAttribute("href"), /^https:\/\/extapps2\.oge\.gov\/201\//);
+  await page.evaluate(() => { location.hash = "member=Donald+Trump"; });
+  await page.locator(".drawer__meta", { hasText: "President of the United States" }).waitFor();
+  await page.locator("#drawerPanel h3", { hasText: "About these reports" }).waitFor();
+  await page.evaluate(() => { location.hash = "member=Markwayne+Mullin"; });
+  await page.locator(".drawer__meta", { hasText: "Homeland Security" }).waitFor();
+  assert.ok(await page.locator("#drawerPanel h3", { hasText: "Committees" }).count());
+}));
+
+test("the monthly chart works from the keyboard", () => visit("", async (page) => {
+  await loaded(page);
+  await page.focus("#monthlyChart svg");
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForSelector("#monthlyChart .chart-tip:not([hidden])");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /range=custom/.test(location.hash));
+  assert.equal(await page.evaluate(() => document.activeElement.tagName.toLowerCase()), "svg"); // still in the chart
+}));
+
+test("shortcuts stay out of the way of menus and profiles", () => visit("", async (page) => {
+  await loaded(page);
+  await page.click("#moreBtn");
+  await page.keyboard.press("3");
+  await page.keyboard.press("r");
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => location.hash), "");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { location.hash = "member=Nancy+Pelosi"; });
+  await page.waitForSelector("#drawerPanel .kpi");
+  await page.keyboard.press("r");
+  await page.waitForTimeout(200);
+  assert.match(await page.evaluate(() => location.hash), /Nancy/);
+}));
+
+test("Compare explains an unknown name and never shows one person twice", () => visit("#tab=compare&a=Nancy+Pelosy&b=Michael+McCaul", async (page) => {
+  await loaded(page);
+  await page.locator(".versus__person", { hasText: "Nancy Pelosy" }).waitFor();
+  await page.fill("#compare-a", "Michael McCaul");
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(() => document.getElementById("compare-a").value === "Michael McCaul" && document.getElementById("compare-b").value !== "Michael McCaul");
+}));

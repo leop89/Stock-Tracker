@@ -178,7 +178,7 @@ const LIMITS = { member: 5, stock: 6, state: 2, industry: 2 };
 export function suggest(index, query) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const words = (s) => s.toLowerCase().split(/[\s.\-]+/);
+  const words = (s) => s.toLowerCase().split(/[\s.-]+/);
   const score = (x) => {
     const label = x.label.toLowerCase();
     if (label === q || x.id.toLowerCase() === q) return 4;

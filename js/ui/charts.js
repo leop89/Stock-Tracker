@@ -1,6 +1,6 @@
 // Hand-rolled SVG charts (no dependencies). Thin marks, recessive grid, hover layer,
 // and a table alternative for every chart.
-import { html, raw } from "../lib/html.js";
+import { html, raw, mount } from "../lib/html.js";
 import { fmtMoney, fmtMonth, fmtInt, fmtUSD, plural } from "../lib/format.js";
 
 function niceStep(max, targetTicks = 3) {
@@ -74,7 +74,7 @@ export function monthlyChart(data, { width = 760, height = 250 } = {}) {
     if (label) cols += `<text x="${Math.min(cx, W - 20)}" y="${H - 7}" text-anchor="middle">${label}</text>`;
   });
 
-  return raw(`<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Monthly buy and sell volume, ${data.length} months">
+  return raw(`<svg class="chart" tabindex="0" data-key="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Monthly buy and sell volume, ${data.length} months">
     <g class="grid">${grid}</g>
     <line class="zero" x1="${m.left}" x2="${W - m.right}" y1="${y0}" y2="${y0}"/>
     ${cols}
@@ -89,7 +89,7 @@ export function monthlyTip(d) {
 }
 
 export function monthlyTable(data) {
-  return html`<div class="table-wrap" style="max-height:250px;overflow:auto"><table class="data">
+  return html`<div class="table-wrap" data-css="max-height:250px;overflow:auto"><table class="data">
     <caption class="sr-only">Monthly buy and sell volume</caption>
     <thead><tr><th scope="col">Month</th><th scope="col" class="num">Buys</th><th scope="col" class="num">Buy $</th><th scope="col" class="num">Sells</th><th scope="col" class="num">Sell $</th></tr></thead>
     <tbody>${data.slice().reverse().map((d) => html`<tr><td>${fmtMonth(d.ym)}</td><td class="num">${fmtInt(d.nBuy)}</td><td class="num">${fmtMoney(d.buy)}</td><td class="num">${fmtInt(d.nSell)}</td><td class="num">${fmtMoney(d.sell)}</td></tr>`)}</tbody>
@@ -116,7 +116,7 @@ export function valueChart(data, { width = 1000, height = 280 } = {}) {
     return `<g class="col" data-i="${i}"><rect class="hit" x="${X(i) - band / 2}" y="${m.top}" width="${band}" height="${ih}"/><g class="cross"><line x1="${X(i)}" x2="${X(i)}" y1="${m.top}" y2="${m.top + ih}"/>${dot("bench", "dot-spy")}${dot("value", "dot-you")}</g>${label ? `<text x="${Math.min(Math.max(X(i), m.left), W - 22)}" y="${H - 7}" text-anchor="middle">${label}</text>` : ""}</g>`;
   }).join("");
   const last = data[data.length - 1];
-  return raw(`<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Value over ${data.length} months. Now: copied trades ${fmtUSD(last.value)}, S&amp;P 500 ${fmtUSD(last.bench)}, money put in ${fmtUSD(last.invested)}">
+  return raw(`<svg class="chart" tabindex="0" data-key="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Value over ${data.length} months. Now: copied trades ${fmtUSD(last.value)}, S&amp;P 500 ${fmtUSD(last.bench)}, money put in ${fmtUSD(last.invested)}">
     <g class="grid">${grid}</g>
     <path class="line line-in" d="${path("invested")}"/><path class="line line-spy" d="${path("bench")}"/><path class="line line-you" d="${path("value")}"/>
     ${cols}
@@ -165,7 +165,7 @@ export function stockChart({ points, months }, { width = 640, height = 270 } = {
     return `<g class="col" data-i="${i}"><rect class="hit" x="${left}" y="${m.top}" width="${Math.max(0, right - left)}" height="${ih}"/><g class="cross"><line x1="${X(x.day)}" x2="${X(x.day)}" y1="${m.top}" y2="${m.top + ih}"/><circle class="dot-you" cx="${X(x.day)}" cy="${Y(x.price)}" r="4"/></g>${label ? `<text x="${Math.min(Math.max(X(x.day), m.left + 8), W - 22)}" y="${H - 7}" text-anchor="middle">${label}</text>` : ""}</g>`;
   }).join("");
   const n = (k) => months.reduce((s, x) => s + x[k].length, 0);
-  return raw(`<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Price from ${usd(prices[0])} to ${usd(prices[prices.length - 1])}, with ${plural(n("buys"), "purchase")} and ${plural(n("sells"), "sale")} by members marked">
+  return raw(`<svg class="chart" tabindex="0" data-key="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Price from ${usd(prices[0])} to ${usd(prices[prices.length - 1])}, with ${plural(n("buys"), "purchase")} and ${plural(n("sells"), "sale")} by members marked">
     <g class="grid">${grid}</g><path class="line line-you" d="${points.map((p, i) => `${i ? "L" : "M"}${X(p.day).toFixed(1)},${Y(p.price).toFixed(1)}`).join("")}"/>${sold.map((x) => tri(x, false)).join("")}${bought.map((x) => tri(x, true)).join("")}${cols}
   </svg>`);
 }
@@ -187,39 +187,53 @@ export function valueTip(d) {
 }
 
 export function valueTable(data) {
-  return html`<div class="table-wrap" style="max-height:280px;overflow:auto"><table class="data">
+  return html`<div class="table-wrap" data-css="max-height:280px;overflow:auto"><table class="data">
     <caption class="sr-only">Value of copied trades by month</caption>
     <thead><tr><th scope="col">Month</th><th scope="col" class="num">Copied trades</th><th scope="col" class="num">S&amp;P 500</th><th scope="col" class="num">Money put in</th></tr></thead>
     <tbody>${data.slice().reverse().map((d) => html`<tr><td>${fmtMonth(d.ym)}</td><td class="num">${fmtUSD(d.value)}</td><td class="num">${fmtUSD(d.bench)}</td><td class="num">${fmtUSD(d.invested)}</td></tr>`)}</tbody>
   </table></div>`;
 }
 
-/** Wire a hover tooltip onto a rendered chart container. */
+/**
+ * Tooltips for a rendered chart, by pointer or keyboard: arrow keys move along it, and Enter or
+ * a click picks a column when there is something to pick.
+ */
 export function attachChartTips(container, getDatum, renderTip, onPick = null) {
   const svg = container.querySelector("svg.chart");
   if (!svg) return;
+  const cols = [...svg.querySelectorAll("g.col")];
   let tip = container.querySelector(".chart-tip");
-  if (!tip) { tip = document.createElement("div"); tip.className = "chart-tip"; tip.hidden = true; container.appendChild(tip); }
+  if (!tip) { tip = document.createElement("div"); tip.className = "chart-tip"; tip.hidden = true; tip.setAttribute("aria-live", "polite"); container.appendChild(tip); }
   let active = null;
   const clear = () => { tip.hidden = true; svg.classList.remove("is-hovering"); active?.classList.remove("is-active"); active = null; };
-  svg.addEventListener("pointermove", (e) => {
-    const col = e.target.closest?.("g.col");
-    if (!col) return clear();
+  const show = (col, clientY = null) => {
     if (col !== active) {
       active?.classList.remove("is-active");
       active = col;
       col.classList.add("is-active");
       svg.classList.add("is-hovering");
-      tip.innerHTML = String(renderTip(getDatum(+col.dataset.i)));
+      mount(tip, renderTip(getDatum(+col.dataset.i)));
       tip.hidden = false;
     }
     const box = container.getBoundingClientRect();
     const hit = col.querySelector(".hit").getBoundingClientRect();
-    const x = Math.min(Math.max(hit.left + hit.width / 2 - box.left, 90), box.width - 90);
-    tip.style.left = `${x}px`;
-    tip.style.top = `${Math.max(0, e.clientY - box.top)}px`;
-  });
+    tip.style.left = `${Math.min(Math.max(hit.left + hit.width / 2 - box.left, 90), box.width - 90)}px`;
+    tip.style.top = `${Math.max(0, (clientY ?? hit.top + 40) - box.top)}px`;
+  };
+  svg.addEventListener("pointermove", (e) => { const col = e.target.closest?.("g.col"); if (col) show(col, e.clientY); else clear(); });
   svg.addEventListener("pointerleave", clear);
+
+  svg.setAttribute("role", "application");
+  svg.setAttribute("aria-roledescription", "chart");
+  svg.setAttribute("aria-label", `${svg.getAttribute("aria-label")}. Use the arrow keys to read it${onPick ? ", and Enter to choose a month" : ""}.`);
+  svg.addEventListener("blur", clear);
+  svg.addEventListener("keydown", (e) => {
+    const at = active ? cols.indexOf(active) : cols.length;
+    const to = { ArrowLeft: at - 1, ArrowRight: active ? at + 1 : cols.length - 1, Home: 0, End: cols.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); show(cols[Math.max(0, Math.min(cols.length - 1, to))]); }
+    else if ((e.key === "Enter" || e.key === " ") && active && onPick) { e.preventDefault(); onPick(getDatum(+active.dataset.i)); }
+    else if (e.key === "Escape" && active) { e.preventDefault(); e.stopPropagation(); clear(); }
+  });
   if (!onPick) return;
   svg.classList.add("is-pickable");
   // With a mouse, one click picks. On touch the first tap shows the tip and the second picks.

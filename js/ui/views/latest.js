@@ -34,7 +34,7 @@ function disclosure(g, { open, isNew, following, watchlist, perfFor }) {
 }
 
 export function renderLatest({ groups, shown, open, isNew, newCount, loading, ...ctx }) {
-  if (loading) return html`<div class="stack">${Array.from({ length: 4 }, () => html`<div class="card"><div class="card__body"><span class="skel" style="width:40%;height:16px"></span><span class="skel" style="width:85%;height:12px;margin-top:14px"></span><span class="skel" style="width:70%;height:12px;margin-top:10px"></span></div></div>`)}</div>`;
+  if (loading) return html`<div class="stack">${Array.from({ length: 4 }, () => html`<div class="card"><div class="card__body"><span class="skel" data-css="width:40%;height:16px"></span><span class="skel" data-css="width:85%;height:12px;margin-top:14px"></span><span class="skel" data-css="width:70%;height:12px;margin-top:10px"></span></div></div>`)}</div>`;
   return html`<div class="latest-head">
       <div><h2>Newly disclosed</h2><p>${newCount ? html`<strong>${plural(newCount, "new disclosure")}</strong> since your last visit.` : "Newest filings first. Trades often happened weeks earlier."}</p></div>
       <button type="button" class="btn" id="alertsBtn" data-action="open-menu" data-menu="alerts" aria-haspopup="menu" aria-expanded="false">${icon("bell", { size: 15 })}Get alerts</button>

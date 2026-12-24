@@ -12,7 +12,7 @@ const RANGES = [["1y", "1 year"], ["3y", "3 years"], ["all", "All"]];
 
 export function renderStock({ ticker, company, rows, summary, members, quote, timeline, chartStatus, range, width, watched, hasFeed, signalRank, perfFor }) {
   const shown = rows.slice(0, UI.profileTradeRows);
-  const chart = chartStatus === "loading" ? html`<span class="skel" style="height:260px"></span>`
+  const chart = chartStatus === "loading" ? html`<span class="skel" data-css="height:260px"></span>`
     : !timeline ? C.empty({ iconName: "chart", title: chartStatus === "error" ? "Prices didn't load" : "No chart for this one", text: chartStatus === "error" ? "Try refreshing." : range === "all" ? "It may have been bought, delisted or never listed in the US." : "Try a longer range.", small: true })
     : html`<div class="chart-wrap" id="stockChart">${stockChart(timeline, { width })}</div>
       <div class="legend whatif__legend"><span class="legend__item"><span class="key key--you"></span>Price</span><span class="legend__item"><span class="tri tri--buy"></span>Bought</span><span class="legend__item"><span class="tri tri--sell"></span>Sold</span></div>
@@ -20,7 +20,7 @@ export function renderStock({ ticker, company, rows, summary, members, quote, ti
 
   return html`<div class="drawer__stock">
     <div class="drawer__head">
-      <div style="min-width:0">
+      <div data-css="min-width:0">
         <h2 class="drawer__title" id="drawer-title">${ticker}</h2>
         <div class="drawer__meta"><span>${company || "Unknown company"}</span>${signalRank ? html`<span class="flag flag--new">#${signalRank} buy signal</span>` : ""}</div>
         ${quote ? html`<div class="stock__price"><strong>$${quote.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong><span class="${signClass(quote.changePct)}">${fmtPct(quote.changePct)} in a month</span></div>` : ""}

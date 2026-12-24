@@ -1,6 +1,6 @@
 {
   "name": "congressional-stock-tracker",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "private": true,
   "description": "Tracks U.S. House and Senate stock disclosures: late filings, committee overlap and performance vs the S&P 500.",
   "type": "module",
@@ -12,6 +12,8 @@
     "test": "node --test tests/core.test.mjs",
     "test:data": "node --test tests/data.test.mjs",
     "test:browser": "node --test tests/browser.test.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc",
     "serve": "python3 -m http.server 8080",
     "build-data": "node scripts/build-data.mjs"
   }

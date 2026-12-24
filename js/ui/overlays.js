@@ -22,7 +22,7 @@ export function setupHoverCard({ render, onShow }) {
   card.className = "hovercard";
   card.id = "hovercard";
   card.hidden = true;
-  card.setAttribute("role", "tooltip");
+  card.setAttribute("aria-hidden", "true"); // a mouse shortcut: the stock page has all of it for everyone
   document.body.appendChild(card);
 
   let showTimer = 0;
@@ -34,7 +34,7 @@ export function setupHoverCard({ render, onShow }) {
     const r = anchor.getBoundingClientRect();
     const w = card.offsetWidth;
     const h = card.offsetHeight;
-    let left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+    const left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
     let top = r.bottom + 8;
     if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
     card.style.left = `${left}px`;
@@ -47,13 +47,11 @@ export function setupHoverCard({ render, onShow }) {
     card.dataset.ticker = t;
     mount(card, render(t));
     card.hidden = false;
-    el.setAttribute("aria-describedby", "hovercard");
     place();
     onShow?.(t, () => { if (card.dataset.ticker === t && !card.hidden) { mount(card, render(t)); place(); } });
   };
   const hide = () => {
     card.hidden = true;
-    anchor?.removeAttribute("aria-describedby");
     anchor = null;
   };
 

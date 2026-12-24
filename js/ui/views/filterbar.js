@@ -97,7 +97,7 @@ export function dateMenu(filters, anchor, dataRange) {
     <form class="menu__dates" data-form="custom-range">
       <label>From<input class="input" type="date" name="from" value="${from || ""}" min="${dataRange.first}" max="${dataRange.last}"></label>
       <label>To<input class="input" type="date" name="to" value="${to || ""}" min="${dataRange.first}" max="${dataRange.last}"></label>
-      <div class="menu__footer" style="grid-column:1/-1;padding:0">
+      <div class="menu__footer" data-css="grid-column:1/-1;padding:0">
         <button type="submit" class="btn btn--primary btn--sm">Apply range</button>
       </div>
     </form>`;
@@ -137,7 +137,7 @@ export function sourceMenu({ source, loading, rowCount, hasCommittees }) {
 }
 
 export function shortcutsMenu() {
-  const row = (k, d) => html`<div class="menu__item" style="cursor:default">${d}<span class="menu__hint">${k.map((x) => html`<span class="kbd">${x}</span> `)}</span></div>`;
+  const row = (k, d) => html`<div class="menu__item" data-css="cursor:default">${d}<span class="menu__hint">${k.map((x) => html`<span class="kbd">${x}</span> `)}</span></div>`;
   return html`<div class="menu__label">Keyboard shortcuts</div>
     ${row(["/"], "Search")}
     ${row(["1"], "Overview")}${row(["2"], "Latest")}${row(["3"], "Trades")}${row(["4"], "Explore")}${row(["5"], "Performance")}${row(["6"], "Compare")}${row(["7"], "What if")}

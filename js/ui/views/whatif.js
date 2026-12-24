@@ -110,7 +110,7 @@ function assumptions({ undated, unpriced, tooNew, alreadySold }, exit) {
 export function renderWhatIf({ status, who, totals, ...p }) {
   const head = controls({ who, ...p });
   if (status === "error") return html`${head}<section class="card">${C.empty({ iconName: "alert", title: "Prices aren't available", text: "This needs price data, which didn't load. Try refreshing." })}</section>`;
-  if (status !== "ready") return html`${head}<div class="kpis">${Array.from({ length: 5 }, () => html`<div class="card kpi"><span class="skel" style="width:60%;height:12px"></span><span class="skel" style="width:45%;height:24px;margin-top:10px"></span></div>`)}</div><section class="card"><div class="card__body"><span class="skel" style="width:100%;height:260px"></span></div></section>`;
+  if (status !== "ready") return html`${head}<div class="kpis">${Array.from({ length: 5 }, () => html`<div class="card kpi"><span class="skel" data-css="width:60%;height:12px"></span><span class="skel" data-css="width:45%;height:24px;margin-top:10px"></span></div>`)}</div><section class="card"><div class="card__body"><span class="skel" data-css="width:100%;height:260px"></span></div></section>`;
   if (!totals.n) return html`${head}<section class="card">${C.empty({ iconName: "trend", title: who ? `No purchases by ${who} to copy` : "No purchases to copy", text: "Check the name, or loosen the filters above." })}</section>`;
   return html`${head}${kpis(totals, p.stake)}
     <div class="stack">${chartCard({ who, ...p })}

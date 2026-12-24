@@ -209,3 +209,14 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - **Top 5 history.** A list that changed twice in one day only had its first version saved. Every published list is now kept, with the time.
 - **Checks before publishing.** The daily job tests fresh data, and the site running on it, before anything goes live. If a check fails, the site keeps the last good data.
 - **Still open:** a backup source for new trades. The dataset the archive uses stopped updating in September 2026, so it can't serve as one.
+
+# v4.0: beyond Congress, and the rest of the review
+
+- **Executive branch.** 28,000 trades by the president, the cabinet and other senior officials. Yearly reports are never marked late, because they include kinds of trades with no earlier deadline. The top 5 signals still use Congress only.
+- **Official filings.** House PDFs and Senate reports are read directly. Compared with the main source on every filing both had since July 2026, House trades matched 1,718 of 1,762 times (most differences are foreign shares given a different symbol). This fills gaps daily (the first run added 3,046 trades) and takes over if the main source fails. Each run rereads a few known filings first and stops if they no longer match.
+- **`main.js` split** from 930 lines into ten small modules, and the three most tangled functions broken up.
+- **Style and type checks** run on every push (ESLint, and TypeScript reading the JSDoc in the calculation and data code).
+- **Security policy** no longer allows inline styles.
+- **Keyboard.** Charts can be read and picked with the arrow keys; shortcuts no longer act behind menus or profiles.
+- **Typing the first search letter** takes about a quarter of the time it did on a slow phone.
+- **Growth.** Recent trades add about 80 KB (compressed) a year and need no splitting for several years.

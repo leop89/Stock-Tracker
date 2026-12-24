@@ -6,7 +6,6 @@
 // A trade is used only if its row passed those checks and its name maps to exactly one symbol.
 import { makeTrade } from "../js/data/normalize.js";
 import { encodeFiling } from "../js/data/filings.js";
-import { toISODate } from "../js/lib/format.js";
 import { rangeMiddle } from "./official.mjs";
 
 export const REPO = "https://raw.githubusercontent.com/tbrown034/open-cabinet/main/";

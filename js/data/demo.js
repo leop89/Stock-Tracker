@@ -14,6 +14,7 @@ function mulberry32(seed) {
 }
 
 // name, chamber, party, state, committees, trading style (tickers they favour)
+/** @type {[string, string, string, string, string[], string[]][]} */
 const MEMBERS = [
   ["Avery Holt", "Senate", "R", "TX", ["SSAS", "SSCM"], ["LMT", "RTX", "NOC", "GD", "XOM", "BA"]],
   ["Dana Whitaker", "Senate", "D", "VA", ["SLIN", "SSBK"], ["MSFT", "NVDA", "JPM", "GS", "CRWD"]],

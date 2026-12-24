@@ -47,7 +47,7 @@ export function parseHousePTR(text) {
   const rows = [];
   let row = null, note = "";
   for (const raw of text.replace(/\f/g, "\n").split("\n")) {
-    const line = raw.replace(/[\u0000-\u0008\u000b-\u001f]/g, " ");
+    const line = raw.replace(/\p{Cc}/gu, " "); // small capitals come through as control characters
     if (/^\s*\* For the complete list of asset type/.test(line)) break;
     if (!line.trim() || HEAD.test(line)) continue;
     const m = line.match(ROW);

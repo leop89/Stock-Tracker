@@ -17,11 +17,11 @@ jobs:
           node-version: 24
       - name: Unit tests
         run: npm test && npm run test:data
-      - name: Syntax-check every module (main.js needs a browser, so it can't be imported here)
+      - name: Style and type checks
         run: |
-          for f in $(git ls-files 'js/*.js' 'scripts/*.mjs'); do
-            node --input-type=module --check < "$f" || { echo "::error file=$f::syntax error"; exit 1; }
-          done
+          npm install --no-save --no-package-lock eslint@10.17.0 @eslint/js@10 globals@17 typescript@5
+          npm run lint
+          npm run typecheck
 
   browser:
     runs-on: ubuntu-latest

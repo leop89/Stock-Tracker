@@ -11,28 +11,14 @@ import { normName } from "../../data/roster.js";
 
 const PARTY_NAME = { D: "Democrat", R: "Republican", I: "Independent" };
 
-export function renderProfile({ name, title, rows, summary, leg, committees, hasCommittees, isFollowed, years, topTickers, perfFor, perfSummary }) {
+function profileHead({ name, title, rows, summary, leg, isFollowed }) {
   const p = rows[0]?.party ?? leg?.p ?? "N/A";
   const chamber = rows[0]?.chamber ?? leg?.c ?? "";
   const partyCls = ["D", "R", "I"].includes(p) ? p : "NA";
   const link = leg && !String(leg.b).startsWith("DEMO") ? ENDPOINTS.congressMember(normName(leg.o).replace(/\s+/g, "-"), leg.b) : null;
-  const shown = rows.slice(0, UI.profileTradeRows);
-  const maxTick = Math.max(1, ...topTickers.map((t) => t.volume));
-  const industries = byIndustry(rows);
-  const maxArea = Math.max(1, ...industries.map((g) => g.buy + g.sell));
-  const maxYear = Math.max(1, ...years.map((y) => y.buy + y.sell));
-
-  const executive = chamber === "Executive";
-  const committeeBody = !hasCommittees ? html`<span class="is-muted">Committee data didn't load.</span>`
-    : !leg ? html`<span class="is-muted">Couldn't be matched to a member of Congress, so committee data isn't available.</span>`
-    : leg.x ? html`<span class="is-muted">Former member of Congress. Committee data covers current members only.</span>`
-    : !committees.length ? html`<span class="is-muted">No full-committee assignments listed.</span>`
-    : html`<div class="committee-list">${committees.map((c) => html`<span class="committee">${c.name}${c.areas.length ? html`<small>${c.areas.map((a) => AREA_LABELS[a]).join(" · ")}</small>` : ""}</span>`)}</div>`;
-
-  return html`
-    <div class="drawer__head">
+  return html`<div class="drawer__head">
       <div class="drawer__avatar avatar--${partyCls}" aria-hidden="true">${C.initials(name)}</div>
-      <div style="min-width:0">
+      <div data-css="min-width:0">
         <h2 class="drawer__title" id="drawer-title">${name}</h2>
         <div class="drawer__meta">
           ${C.party(p)}<span>${PARTY_NAME[p] ?? "Party unknown"}</span><span class="sep"></span>
@@ -47,10 +33,11 @@ export function renderProfile({ name, title, rows, summary, leg, committees, has
         ${rows.length ? html`<button type="button" class="btn btn--sm" data-action="copy-feed" data-value="${memberFeed(name)}" title="Copy a feed link for ${name}">${icon("bell", { size: 13 })}Alerts</button>` : ""}
       </div>
       <button type="button" class="icon-btn drawer__close" data-action="close-drawer" aria-label="Close profile">${icon("x", { size: 18 })}</button>
-    </div>
-    <div class="drawer__body">
-      ${!rows.length ? C.empty({ iconName: "users", title: "No trades found for this person" }) : html`
-      <div class="kpis">
+    </div>`;
+}
+
+function profileStats({ rows, summary, topTickers, hasCommittees, perfSummary }, executive) {
+  return html`<div class="kpis">
         ${C.kpi({ label: "Trades", value: fmtInt(summary.count), sub: `${fmtDate(summary.first)} – ${fmtDate(summary.last)}` })}
         ${C.kpi({ label: "Est. volume", value: fmtMoney(summary.volume), sub: `${fmtInt(summary.buys)} buys · ${fmtInt(summary.sells)} sells`,
           meter: summary.volume ? [{ share: summary.buyVol / summary.volume, color: "var(--buy)" }, { share: summary.sellVol / summary.volume, color: "var(--sell)" }] : null })}
@@ -58,25 +45,40 @@ export function renderProfile({ name, title, rows, summary, leg, committees, has
         ${C.kpi({ label: "Disclosed late", value: summary.known ? `${fmtInt(summary.late)} / ${fmtInt(summary.known)}` : "—", sub: summary.medianDelay === null ? "No disclosure dates" : `Median ${summary.medianDelay} days` })}
         ${C.kpi({ label: "Committee overlap", value: hasCommittees ? fmtInt(summary.overlap) : "—", sub: executive ? "Congress only" : "trades in overseen areas" })}
         ${C.kpi({ label: "Tickers", value: fmtInt(new Set(rows.map((r) => r.ticker)).size), sub: `Most traded: ${topTickers[0]?.ticker ?? "—"}` })}
-      </div>
+      </div>`;
+}
 
-      ${executive ? html`<section class="drawer__section"><h3>${icon("info", { size: 13 })}About these reports</h3><p class="is-muted">Executive branch reports are mostly scanned pages, read by software and cross-checked. Open the official filing before relying on a trade. Trades listed only in a yearly report aren't marked late, because some kinds never had to be reported sooner.${name === "Donald Trump" ? " Bonds and trades whose company name couldn't be tied to one stock symbol are left out." : ""}</p></section>` : ""}
-      ${executive && !leg ? "" : html`<section class="drawer__section"><h3>${icon("landmark", { size: 13 })}Committees</h3>${committeeBody}</section>`}
+function committeeList({ leg, committees, hasCommittees }) {
+  return !hasCommittees ? html`<span class="is-muted">Committee data didn't load.</span>`
+    : !leg ? html`<span class="is-muted">Couldn't be matched to a member of Congress, so committee data isn't available.</span>`
+    : leg.x ? html`<span class="is-muted">Former member of Congress. Committee data covers current members only.</span>`
+    : !committees.length ? html`<span class="is-muted">No full-committee assignments listed.</span>`
+    : html`<div class="committee-list">${committees.map((c) => html`<span class="committee">${c.name}${c.areas.length ? html`<small>${c.areas.map((a) => AREA_LABELS[a]).join(" · ")}</small>` : ""}</span>`)}</div>`;
+}
 
-      <div class="drawer-grid">
+/** Bars for the most-traded tickers, each year and each industry. */
+function profileCharts({ rows, topTickers, years }) {
+  const industries = byIndustry(rows);
+  const maxTick = Math.max(1, ...topTickers.map((t) => t.volume));
+  const maxArea = Math.max(1, ...industries.map((g) => g.buy + g.sell));
+  const maxYear = Math.max(1, ...years.map((y) => y.buy + y.sell));
+  return html`<div class="drawer-grid">
         <section class="card"><div class="card__body"><div class="drawer__section"><h3>Top tickers by volume</h3>
-          <div class="minibars">${topTickers.map((t) => html`<div class="minibar">${C.ticker(t.ticker)}<span class="minibar__track"><span class="a" style="width:${((t.volume / maxTick) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(t.volume)} · ${t.n}</span></div>`)}</div>
+          <div class="minibars">${topTickers.map((t) => html`<div class="minibar">${C.ticker(t.ticker)}<span class="minibar__track"><span class="a" data-css="width:${((t.volume / maxTick) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(t.volume)} · ${t.n}</span></div>`)}</div>
         </div></div></section>
         <section class="card"><div class="card__body"><div class="drawer__section"><h3>Volume by year</h3>
-          <div class="minibars">${years.slice(0, 7).map((y) => html`<div class="minibar"><span class="tabular">${y.year}</span><span class="minibar__track"><span style="background:var(--buy);width:${((y.buy / maxYear) * 100).toFixed(1)}%"></span><span style="background:var(--sell);width:${((y.sell / maxYear) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(y.buy + y.sell)}</span></div>`)}</div>
-          <div class="legend" style="margin-top:12px"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>
+          <div class="minibars">${years.slice(0, 7).map((y) => html`<div class="minibar"><span class="tabular">${y.year}</span><span class="minibar__track"><span data-css="background:var(--buy);width:${((y.buy / maxYear) * 100).toFixed(1)}%"></span><span data-css="background:var(--sell);width:${((y.sell / maxYear) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(y.buy + y.sell)}</span></div>`)}</div>
+          <div class="legend" data-css="margin-top:12px"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>
         </div></div></section>
         <section class="card drawer-grid__wide"><div class="card__body"><div class="drawer__section"><h3>Industries</h3>
-          <div class="minibars">${industries.slice(0, 6).map((g) => html`<div class="minibar minibar--wide"><span>${areaLabel(g.key)}</span><span class="minibar__track"><span style="background:var(--buy);width:${((g.buy / maxArea) * 100).toFixed(1)}%"></span><span style="background:var(--sell);width:${((g.sell / maxArea) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(g.buy + g.sell)}</span></div>`)}</div>
+          <div class="minibars">${industries.slice(0, 6).map((g) => html`<div class="minibar minibar--wide"><span>${areaLabel(g.key)}</span><span class="minibar__track"><span data-css="background:var(--buy);width:${((g.buy / maxArea) * 100).toFixed(1)}%"></span><span data-css="background:var(--sell);width:${((g.sell / maxArea) * 100).toFixed(1)}%"></span></span><span class="minibar__val">${fmtMoney(g.buy + g.sell)}</span></div>`)}</div>
         </div></div></section>
-      </div>
+      </div>`;
+}
 
-      <section class="drawer__section">
+function recentTrades({ name, rows, perfFor }) {
+  const shown = rows.slice(0, UI.profileTradeRows);
+  return html`<section class="drawer__section">
         <h3>${icon("list", { size: 13 })}Recent trades${rows.length > shown.length ? ` · latest ${shown.length} of ${fmtInt(rows.length)}` : ""}</h3>
         <div class="card">${C.table({
           caption: `Recent trades by ${name}`,
@@ -90,7 +92,20 @@ export function renderProfile({ name, title, rows, summary, leg, committees, has
             { key: "perf", label: "Since trade", num: true, render: (r) => C.perf(perfFor(r), r.type) }
           ]
         })}</div>
-      </section>`}
+      </section>`;
+}
+
+export function renderProfile(person) {
+  const { name, rows, leg } = person;
+  const executive = rows[0]?.chamber === "Executive";
+  return html`${profileHead(person)}
+    <div class="drawer__body">
+      ${!rows.length ? C.empty({ iconName: "users", title: "No trades found for this person" }) : html`
+      ${profileStats(person, executive)}
+      ${executive ? html`<section class="drawer__section"><h3>${icon("info", { size: 13 })}About these reports</h3><p class="is-muted">Executive branch reports are mostly scanned pages, read by software and cross-checked. Open the official filing before relying on a trade. Trades listed only in a yearly report aren't marked late, because some kinds never had to be reported sooner.${name === "Donald Trump" ? " Bonds and trades whose company name couldn't be tied to one stock symbol are left out." : ""}</p></section>` : ""}
+      ${executive && !leg ? "" : html`<section class="drawer__section"><h3>${icon("landmark", { size: 13 })}Committees</h3>${committeeList(person)}</section>`}
+      ${profileCharts(person)}
+      ${recentTrades(person)}`}
     </div>`;
 }
 

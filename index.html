@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ym1gnscxeDq1GWMkFGMwHdx53/Ka9EMk3zxE9zX9KzQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ym1gnscxeDq1GWMkFGMwHdx53/Ka9EMk3zxE9zX9KzQ='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Congressional Stock Tracker</title>
   <meta name="description" content="Stock trades by Congress, the president and the cabinet: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.">
@@ -38,6 +38,16 @@
   <link rel="stylesheet" href="css/app.css">
   <!-- Fetch every module and the data at once instead of discovering them one by one. -->
   <link rel="modulepreload" href="js/main.js">
+  <link rel="modulepreload" href="js/app/dom.js">
+  <link rel="modulepreload" href="js/app/state.js">
+  <link rel="modulepreload" href="js/app/selectors.js">
+  <link rel="modulepreload" href="js/app/render.js">
+  <link rel="modulepreload" href="js/app/url.js">
+  <link rel="modulepreload" href="js/app/load.js">
+  <link rel="modulepreload" href="js/app/hover.js">
+  <link rel="modulepreload" href="js/app/download.js">
+  <link rel="modulepreload" href="js/app/actions.js">
+  <link rel="modulepreload" href="js/app/events.js">
   <link rel="modulepreload" href="js/config.js">
   <link rel="modulepreload" href="js/lib/html.js">
   <link rel="modulepreload" href="js/lib/store.js">
@@ -178,7 +188,7 @@
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <noscript><p style="padding:24px;text-align:center">This tracker needs JavaScript to load and filter disclosures.</p></noscript>
+  <noscript><p class="noscript">This tracker needs JavaScript to load and filter disclosures.</p></noscript>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

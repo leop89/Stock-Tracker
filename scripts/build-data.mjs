@@ -131,7 +131,7 @@ async function officialTrades(have, { trusted }) {
   }
 
   const checked = saved.checked;
-  let trades = unpackTrades(saved);
+  const trades = unpackTrades(saved);
   const missing = [...house, ...senate].filter((f) => !byFiling.has(f.code) && checked[f.code] === undefined).sort((a, b) => (a.filed < b.filed ? 1 : -1));
   let failed = 0, added = 0;
   for (const f of missing.slice(0, CONFIG.officialPerRun)) {
@@ -163,11 +163,11 @@ async function buildTrades() {
   let main, mainError = null;
   try { main = await mainSource(); } catch (err) { mainError = err; main = before; log(`main source FAILED: ${err.message}`); }
 
-  let extra = [];
+  let extra;
   try { extra = await officialTrades(main, { trusted: !mainError }); status.official = { ok: true, trades: extra.length }; }
   catch (err) {
     status.official = { ok: false, error: err.message };
-    if (mainError) throw new Error(`${mainError.message}; backup: ${err.message}`);
+    if (mainError) throw new Error(`${mainError.message}; backup: ${err.message}`, { cause: err });
     extra = unpackTrades(await readJSON(join(DATA, "official.json"))); // what earlier runs found still stands
   }
   if (mainError) status.capitol = { ok: false, error: mainError.message };
@@ -249,65 +249,74 @@ async function buildRoster() {
    data/prices.json: { asOf, tickers: { T: {f, t, c} }, missing: { T: lastTried } }
    t = UTC day numbers, c = adjusted closes; only sessions that trades need, plus the
    last month (the benchmark keeps every session). f = day fetched. */
-async function buildPrices(trades) {
-  const path = join(DATA, "prices.json");
-  const prev = (await readJSON(path)) ?? {};
-  const historyPath = join(DATA, "history.json");
-  const prevHistory = (await readJSON(historyPath)) ?? {};
-  const today = new Date().toISOString().slice(0, 10);
-  const datesOf = new Map([[RULES.benchmark, new Set()]]);
-  const copyDatesOf = new Map([[RULES.benchmark, new Set()]]); // days a disclosure could be acted on
-  let earliest = today;
-  // The live record needs the price on the day after each stock joined the top 5.
-  const joined = firstListed((await readJSON(join(DATA, "picks.json")))?.lists ?? []);
+/** Which days each ticker needs a price for: when it was traded, and when that became public. */
+async function priceDays(trades) {
+  const traded = new Map([[RULES.benchmark, new Set()]]), copied = new Map([[RULES.benchmark, new Set()]]);
   for (const t of trades) {
     if (t.option || !(isBuy(t.type) || isSell(t.type)) || !/^[A-Z][A-Z.-]*$/.test(t.ticker)) continue; // skip placeholder IDs like 3733Z
-    if (!datesOf.has(t.ticker)) { datesOf.set(t.ticker, new Set()); copyDatesOf.set(t.ticker, new Set()); }
-    datesOf.get(t.ticker).add(t.date);
-    if (t.filed) copyDatesOf.get(t.ticker).add(copyDate(t.filed));
-    if (t.date < earliest) earliest = t.date;
+    if (!traded.has(t.ticker)) { traded.set(t.ticker, new Set()); copied.set(t.ticker, new Set()); }
+    traded.get(t.ticker).add(t.date);
+    if (t.filed) copied.get(t.ticker).add(copyDate(t.filed));
   }
-  for (const [t, date] of joined) copyDatesOf.get(t)?.add(copyDate(date));
-  const tickers = {}, missing = {}, history = {};
-  for (const t of datesOf.keys()) {
-    if (prev.tickers?.[t]) tickers[t] = prev.tickers[t];
-    if (prevHistory.tickers?.[t]) history[t] = prevHistory.tickers[t];
-    if (prev.missing?.[t]) missing[t] = prev.missing[t];
-  }
-  const lastTrade = (t) => [...datesOf.get(t)].reduce((a, b) => (b > a ? b : a), "");
-  const activeFrom = addDays(today, -CONFIG.priceActiveDays);
-  const must = [], stale = [];
-  for (const t of datesOf.keys()) {
-    if (t === RULES.benchmark) { must.unshift(t); continue; }
-    if (missing[t] && missing[t] > addDays(today, -CONFIG.priceRetryMissingDays)) continue;
+  // The live record needs the price on the day after each stock joined the top 5.
+  const joined = firstListed((await readJSON(join(DATA, "picks.json")))?.lists ?? []);
+  for (const [t, date] of joined) copied.get(t)?.add(copyDate(date));
+  return { traded, copied };
+}
+
+/** Tickers to fetch today: new and recently traded ones, then the longest-waiting of the rest. */
+function priceQueue(traded, { tickers, history, missing }, today) {
+  const newest = (t) => [...traded.get(t)].reduce((a, b) => (b > a ? b : a), "");
+  const activeFrom = addDays(today, -CONFIG.priceActiveDays), retryFrom = addDays(today, -CONFIG.priceRetryMissingDays), staleTo = addDays(today, -CONFIG.priceStaleDays);
+  const must = [RULES.benchmark], stale = [];
+  for (const t of traded.keys()) {
+    if (t === RULES.benchmark || missing[t] > retryFrom) continue;
     const suspect = history[t] && isImplausible({ c: history[t].m }, t); // recheck it against daily prices
-    if (!tickers[t] || !history[t] || suspect || lastTrade(t) >= activeFrom) must.push(t);
-    else if (tickers[t].f <= addDays(today, -CONFIG.priceStaleDays)) stale.push(t);
+    if (!tickers[t] || !history[t] || suspect || newest(t) >= activeFrom) must.push(t);
+    else if (tickers[t].f <= staleTo) stale.push(t);
   }
   stale.sort((a, b) => (tickers[a].f < tickers[b].f ? -1 : 1));
-  const queue = [...must, ...stale.slice(0, CONFIG.priceStalePerRun)];
-  log(`prices: fetching ${queue.length} of ${datesOf.size} tickers`);
+  return [...must, ...stale.slice(0, CONFIG.priceStalePerRun)];
+}
 
-  let ok = 0, throttled = 0;
-  const period2 = Math.floor(Date.now() / 1000);
+/** Daily closes from the first of `dates` to now; null if the source has none that make sense. */
+async function fetchCloses(t, dates) {
+  const first = [...dates].reduce((a, b) => (b < a ? b : a));
+  const from = Math.floor((isoToMs(first) - 5 * DAY_MS) / 1000), to = Math.max(Math.floor(Date.now() / 1000), from + 60 * 86400);
+  const hist = parseYahooChart(await getJSON(`${UPSTREAM.yahooChart}${encodeURIComponent(yahooSymbol(t))}?period1=${from}&period2=${to}&interval=1d&events=div%2Csplit`));
+  if (hist && isImplausible(hist, t)) { log(`  price ${t}: rejected, implausible prices`); return null; }
+  return hist;
+}
+
+async function buildPrices(trades) {
+  const path = join(DATA, "prices.json"), historyPath = join(DATA, "history.json");
+  const prev = (await readJSON(path)) ?? {}, prevHistory = (await readJSON(historyPath)) ?? {};
+  const today = new Date().toISOString().slice(0, 10);
+  const { traded, copied } = await priceDays(trades);
+  const keep = (from) => Object.fromEntries([...traded.keys()].filter((t) => from?.[t]).map((t) => [t, from[t]]));
+  const saved = { tickers: keep(prev.tickers), history: keep(prevHistory.tickers), missing: keep(prev.missing) };
+  const { tickers, history, missing } = saved;
+  const queue = priceQueue(traded, saved, today);
+  const everyDay = new Set([...traded.values()].flatMap((days) => [...days])); // the benchmark is compared with every trade
+  log(`prices: fetching ${queue.length} of ${traded.size} tickers`);
+
+  let fetched = 0, throttled = 0;
+  const giveUp = (t) => { delete tickers[t]; delete history[t]; missing[t] = today; };
   const worker = async () => {
     while (queue.length && throttled < 8) {
-      const t = queue.shift();
-      const dates = [...datesOf.get(t)];
-      const first = t === RULES.benchmark ? earliest : dates.reduce((a, b) => (b < a ? b : a));
-      const period1 = Math.floor((isoToMs(first) - 5 * DAY_MS) / 1000);
+      const t = queue.shift(), isBench = t === RULES.benchmark, dates = isBench ? everyDay : traded.get(t);
       try {
-        const hist = parseYahooChart(await getJSON(`${UPSTREAM.yahooChart}${encodeURIComponent(yahooSymbol(t))}?period1=${period1}&period2=${Math.max(period2, period1 + 60 * 86400)}&interval=1d&events=div%2Csplit`, { retries: 2 }));
+        const hist = await fetchCloses(t, dates);
         throttled = 0;
-        const corrupt = hist && isImplausible(hist, t);
-        if (corrupt) log(`  price ${t}: rejected, implausible prices`);
-        if (!hist || corrupt) { delete tickers[t]; delete history[t]; missing[t] = today; continue; }
-        tickers[t] = { f: today, ...thinHistory(hist, dates, t === RULES.benchmark ? Infinity : 22) };
-        if (t !== RULES.benchmark) history[t] = copyHistory(hist, copyDatesOf.get(t));
-        delete missing[t];
-        ok++;
+        if (hist) {
+          tickers[t] = { f: today, ...thinHistory(hist, [...dates], isBench ? Infinity : 22) };
+          if (!isBench) history[t] = copyHistory(hist, copied.get(t));
+          delete missing[t];
+          fetched++;
+        } else giveUp(t);
       } catch (err) {
-        if (err.fatal) { throttled = 0; missing[t] = today; if (/404/.test(err.message)) { delete tickers[t]; delete history[t]; } } else { throttled++; log(`  price ${t}: ${err.message}`); }
+        if (!err.fatal) { throttled++; log(`  price ${t}: ${err.message}`); }
+        else { throttled = 0; if (/404/.test(err.message)) giveUp(t); else missing[t] = today; }
       }
       await sleep(CONFIG.requestGapMs);
     }
@@ -318,7 +327,7 @@ async function buildPrices(trades) {
   const asOf = new Date().toISOString();
   await writeJSON(path, { asOf, tickers, missing });
   await writeJSON(historyPath, { asOf, tickers: history });
-  return { tickers: datesOf.size, priced: Object.keys(tickers).length, fetched: ok, unavailable: Object.keys(missing).length };
+  return { tickers: traded.size, priced: Object.keys(tickers).length, fetched, unavailable: Object.keys(missing).length };
 }
 
 /* ---------- Alert feeds ---------- */

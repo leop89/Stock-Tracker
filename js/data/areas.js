@@ -54,6 +54,7 @@ const SECTOR_AREAS = {
   materials: ["industrial"]
 };
 
+/** @type {[RegExp, string][]} */
 const COMPANY_KEYWORDS = [
   [/pharma|therapeut|biotech|bioscience|medical|health|surgical|genomic/i, "health"],
   [/\bbank|bancorp|financial|capital one|insurance|asset management/i, "finance"],

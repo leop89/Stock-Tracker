@@ -23,7 +23,7 @@ function strip(rows, paused) {
 }
 
 export function renderHero({ news, loading, paused, total }) {
-  const cards = loading ? Array.from({ length: 4 }, () => html`<span class="headline"><span class="skel" style="width:100%;height:44px"></span></span>`) : news ? [
+  const cards = loading ? Array.from({ length: 4 }, () => html`<span class="headline"><span class="skel" data-css="width:100%;height:44px"></span></span>`) : news ? [
     headline({ tone: "blue", iconName: "bolt", label: "Biggest trade", value: `${news.biggest.member} ${VERB[news.biggest.side]} ${news.biggest.ticker}`, text: `About ${fmtMoney(news.biggest.amount)}`, action: "open-member", key: news.biggest.member }),
     news.popular ? headline({ tone: "green", iconName: "trend", label: "Most popular buy", value: news.popular.company || news.popular.key, text: `${plural(news.popular.n, "person", "people")} bought it`, action: "open-stock", key: news.popular.key }) : "",
     headline({ tone: "pink", iconName: "users", label: "Busiest trader", value: news.busiest.key, text: `${plural(news.busiest.n, "trade")} disclosed`, action: "open-member", key: news.busiest.key }),

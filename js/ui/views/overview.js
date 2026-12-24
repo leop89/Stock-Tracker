@@ -9,7 +9,7 @@ const PARTY_NAME = { D: "Democrats", R: "Republicans", I: "Independents", "N/A":
 
 function kpis(s, { rosterReady, loading, parties }) {
   if (loading) {
-    return html`<div class="kpis">${Array.from({ length: 5 }, () => html`<div class="card kpi"><span class="skel" style="width:60%;height:12px"></span><span class="skel" style="width:45%;height:24px;margin-top:10px"></span><span class="skel" style="width:70%;height:10px;margin-top:8px"></span></div>`)}</div>`;
+    return html`<div class="kpis">${Array.from({ length: 5 }, () => html`<div class="card kpi"><span class="skel" data-css="width:60%;height:12px"></span><span class="skel" data-css="width:45%;height:24px;margin-top:10px"></span><span class="skel" data-css="width:70%;height:10px;margin-top:8px"></span></div>`)}</div>`;
   }
   const buyShare = s.volume ? s.buyVol / s.volume : 0;
   return html`<div class="kpis">
@@ -42,11 +42,11 @@ function partyCard(parties) {
       ${sorted.length ? html`<div class="hbars">${sorted.map((p) => html`<div class="hbar">
         <div class="hbar__head">${C.party(p.party)}<span>${PARTY_NAME[p.party]}</span><span class="meta">${plural(p.memberCount, "person", "people")} · ${plural(p.n, "trade")}</span></div>
         <div class="hbar__track" role="img" aria-label="${PARTY_NAME[p.party]}: ${fmtMoney(p.buy)} bought, ${fmtMoney(p.sell)} sold">
-          <span class="b" style="width:${((p.buy / max) * 100).toFixed(2)}%"></span><span class="s" style="width:${((p.sell / max) * 100).toFixed(2)}%"></span>
+          <span class="b" data-css="width:${((p.buy / max) * 100).toFixed(2)}%"></span><span class="s" data-css="width:${((p.sell / max) * 100).toFixed(2)}%"></span>
         </div>
         <div class="hbar__vals"><span>${fmtMoney(p.buy)} bought</span><span>${fmtMoney(p.sell)} sold</span></div>
       </div>`)}</div>
-      <div class="legend" style="margin-top:14px"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>`
+      <div class="legend" data-css="margin-top:14px"><span class="legend__item"><span class="swatch swatch--buy"></span>Buys</span><span class="legend__item"><span class="swatch swatch--sell"></span>Sells</span></div>`
       : C.empty({ title: "No trades", small: true })}
     </div>
   </section>`;
@@ -61,7 +61,7 @@ function topTable(top, { watchlist, sort }) {
     { key: "memberCount", label: "People", num: true, render: (t) => fmtInt(t.memberCount) },
     { key: "buys", label: "Buys / Sells", num: true, render: (t) => html`<span class="t-buy">${t.buys}</span> <span class="is-muted">/</span> <span class="t-sell">${t.sells}</span>` },
     { key: "net", label: "Net flow", num: true, title: "Estimated buy volume minus sell volume", render: (t) => html`<span class="${t.net >= 0 ? "is-pos" : "is-neg"}">${t.net >= 0 ? "+" : ""}${fmtMoney(t.net)}</span>` },
-    { key: "volume", label: "Est. volume", num: true, render: (t) => html`<span class="volbar"><span class="volbar__track" aria-hidden="true"><span class="b" style="width:${((t.buyVol / max) * 100).toFixed(1)}%"></span><span class="s" style="width:${((t.sellVol / max) * 100).toFixed(1)}%"></span></span>${fmtMoney(t.volume)}</span>` },
+    { key: "volume", label: "Est. volume", num: true, render: (t) => html`<span class="volbar"><span class="volbar__track" aria-hidden="true"><span class="b" data-css="width:${((t.buyVol / max) * 100).toFixed(1)}%"></span><span class="s" data-css="width:${((t.sellVol / max) * 100).toFixed(1)}%"></span></span>${fmtMoney(t.volume)}</span>` },
     { key: "last", label: "Last trade", num: true, render: (t) => html`<span class="is-muted">${fmtDate(t.last)}</span>` }
   ];
   return C.table({ columns, rows: top, sort, sortAction: "sort-top", caption: "Most traded tickers", layout: "compact" });
@@ -83,7 +83,7 @@ export function renderOverview(ctx) {
           </div>
         </div>
         <div class="card__body">
-          ${loading ? html`<span class="skel" style="height:250px"></span>`
+          ${loading ? html`<span class="skel" data-css="height:250px"></span>`
             : !monthly.some((m) => m.buy || m.sell) ? C.empty({ iconName: "chart", title: "No activity in this range" })
             : chartMode === "table" ? monthlyTable(monthly)
             : html`<div class="chart-wrap" id="monthlyChart">${monthlyChart(monthly, { width: chartWidth })}</div>`}

@@ -36,10 +36,18 @@ export function raw(markup) {
   return new SafeHTML(String(markup ?? ""));
 }
 
-export function isSafeHTML(v) { return v instanceof SafeHTML; }
 
 /** Replace an element's contents with a template result. */
 export function mount(el, template) {
   if (!el) return;
   el.innerHTML = render(template);
+  applyStyles(el);
+}
+
+/**
+ * Templates write data-css="width:40%" rather than style="…", and this applies it. The page's
+ * security policy blocks style attributes, so injected markup couldn't restyle the page either.
+ */
+export function applyStyles(root) {
+  for (const el of root.querySelectorAll("[data-css]")) el.style.cssText = el.dataset.css;
 }

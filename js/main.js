@@ -29,6 +29,7 @@ import { icon } from "./ui/icons.js";
 import { openMenu, closeMenu, refreshMenu } from "./ui/menu.js";
 import { toast, setupHoverCard, trapFocus, releaseFocus } from "./ui/overlays.js";
 import { attachChartTips, monthlyTip, valueTip, stockTip, sparkline } from "./ui/charts.js";
+import { tradesTable, mapTable, compareTable } from "./core/exports.js";
 import { setupSearch } from "./ui/search.js";
 import { countUp, enter } from "./ui/motion.js";
 import { renderHero } from "./ui/views/hero.js";
@@ -215,6 +216,11 @@ const makeHalf = () => memoize((rows, name, rowsVersion, priceStatus) => {
   return { name, party: all.party, chamber: all.chamber, state: stateName(all.state), rows: mine, s: summarize(mine), edge: edges.includes(undefined) ? undefined : priced.length ? median(priced) : null };
 });
 const selectHalf = makeHalf(), selectHalfB = makeHalf();
+/** Both sides of the Compare tab; cmp is null until two members are picked. */
+function selectPair(s, rows) {
+  const [a, b] = [["a", selectHalf], ["b", selectHalfB]].map(([k, half]) => (s.loading || !s.compare[k] ? null : half(rows, s.compare[k], s.rowsVersion, s.priceStatus)));
+  return { a, b, cmp: a && b ? compareMembers(a.rows, b.rows) : null };
+}
 
 const filtered = () => { const s = store.get(); return selectFiltered(s.rowsVersion, s.filters, s.watchVersion); };
 const tradeList = (s, rows) => selectTrades(rows, s.trades.side, s.trades.outliers, s.trades.sort, s.priceStatus);
@@ -332,8 +338,7 @@ function renderActiveView(s, rows) {
     const el = $("view-explore");
     patch(el, renderExplore({ loading: s.loading, groups: s.loading ? [] : selectMap(rows, s.mapMetric), ...selectExplore(rows), filters: s.filters, metric: s.mapMetric, width: (el.clientWidth || 1000) - 38 }));
   } else if (s.tab === "compare") {
-    const [a, b] = ["a", "b"].map((k) => (s.loading || !s.compare[k] ? null : (k === "a" ? selectHalf : selectHalfB)(rows, s.compare[k], s.rowsVersion, s.priceStatus)));
-    patch($("view-compare"), renderCompare({ loading: s.loading, names: s.loading ? [] : selectNames(s.rowsVersion), ideas: s.loading ? [] : selectIdeas(s.rowsVersion), a, b, cmp: a && b ? compareMembers(a.rows, b.rows) : null }));
+    patch($("view-compare"), renderCompare({ loading: s.loading, names: s.loading ? [] : selectNames(s.rowsVersion), ideas: s.loading ? [] : selectIdeas(s.rowsVersion), ...selectPair(s, rows) }));
   } else if (s.tab === "whatif") {
     const v = copyView(s, rows);
     const el = $("view-whatif");
@@ -575,8 +580,11 @@ function downloadCSV(filename, header, rows) {
 
 const dayISO = (n) => msToISO(n * DAY_MS);
 
+const saveTable = ({ name, header, rows }) => downloadCSV(name, header, rows);
+
 function exportView() {
   const s = store.get();
+  if (s.loading) return;
   const { rows } = filtered();
   if (s.tab === "performance") {
     downloadCSV("congress-performance.csv", ["Rank", "Member", "Party", "Chamber", "Priced buys", "Stocks", "Median return", "Median S&P", "Median excess", "Beat rate"],
@@ -589,9 +597,15 @@ function exportView() {
     else downloadCSV("congress-who-to-copy.csv", ["Rank", "Member", "Party", "Chamber", "Trades", "Stocks", "Your return", "S&P return", "Difference", "Best stock", "Difference without it"],
       v.ranked.map((r) => [r.rank, r.member, r.party, r.chamber, r.n, r.stocks, r.ret.toFixed(4), r.bench.toFixed(4), r.excess.toFixed(4), r.best, r.without.toFixed(4)]));
   } else if (s.tab === "trades") {
-    downloadCSV("congress-trades.csv",
-      ["Trade date", "Disclosed", "Days to disclose", "Late", "Member", "Party", "Chamber", "Ticker", "Asset", "Option contract", "Type", "Amount (midpoint)", "Size z", "Committee overlap", "Return since trade", "S&P since trade", "Official filing"],
-      tradeList(s, rows).map((r) => { const p = perfFor(r); return [r.date, r.filed, r.delayDays ?? "", r.late ? "yes" : "", r.member, r.party, r.chamber, r.ticker, r.company, r.option, sideLabel(r.type), r.amount, r.z.toFixed(2), r.overlap.map((o) => o.name).join("; "), p ? p.ret.toFixed(4) : "", p ? p.bench.toFixed(4) : "", filingUrl(r.filing)]; }));
+    saveTable(tradesTable(tradeList(s, rows), perfFor));
+  } else if (s.tab === "latest") { // the filings shown so far
+    saveTable(tradesTable(selectLatest(rows).slice(0, s.latest.shown).flatMap((g) => g.rows), perfFor, "congress-latest.csv"));
+  } else if (s.tab === "explore") {
+    saveTable(mapTable(selectMap(rows, s.mapMetric)));
+  } else if (s.tab === "compare") {
+    const { a, b, cmp } = selectPair(s, rows);
+    if (!cmp) { toast("Pick two members to compare first", "alert"); return; }
+    saveTable(compareTable(a, b, cmp));
   } else {
     downloadCSV("congress-top-tickers.csv", ["Rank", "Ticker", "Asset", "Members", "Buys", "Sells", "Buy volume", "Sell volume", "Net flow", "Last trade"],
       sortRows(selectOverview(rows).top, s.topSort).map((t) => [t.rank, t.ticker, t.company, t.memberCount, t.buys, t.sells, t.buyVol, t.sellVol, t.net, t.last]));

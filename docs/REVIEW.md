@@ -202,3 +202,10 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - **Moving strip.** It has a pause button, pauses on hover and focus, and doesn't move at all for people who ask their device for reduced motion.
 - **Found in testing:** selecting an empty month led to a blank screen, and leaving a month forgot the earlier dates. Both fixed. Profiles scored only a member's 25 latest buys while the leaderboard scored all of them, so the same person could show two different results. Both now score every buy.
 - **Left out:** photos of members (image rights), emailed alerts (needs an outside service) and splitting `main.js`, which is now the file most in need of it.
+
+# v3.1: fixes from the v3 code review
+
+- **Exports.** Latest, Explore and Compare now export what they show; before, all three saved the top tickers list.
+- **Top 5 history.** A list that changed twice in one day only had its first version saved. Every published list is now kept, with the time.
+- **Checks before publishing.** The daily job tests fresh data, and the site running on it, before anything goes live. If a check fails, the site keeps the last good data.
+- **Still open:** a backup source for new trades. The dataset the archive uses stopped updating in September 2026, so it can't serve as one.

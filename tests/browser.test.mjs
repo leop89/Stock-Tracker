@@ -283,3 +283,33 @@ test("a member's result is the same on their profile and in Compare", () => visi
   const kpi = page.locator("#drawerPanel .kpi", { hasText: "Buys vs S&P 500" }).locator(".kpi__value");
   assert.equal((await kpi.textContent()).trim(), shown);
 }));
+
+test("Latest, Explore and Compare export what they show", () => visit("#tab=latest", async (page) => {
+  await loaded(page);
+  const save = async () => {
+    await page.click("#moreBtn");
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click('[data-action="export-view"].menu__item')]);
+    return { name: file.suggestedFilename(), lines: (await readFile(await file.path(), "utf8")).trim().split("\n") };
+  };
+  await page.waitForSelector("#view-latest .disclosure");
+  const latest = await save();
+  assert.equal(latest.name, "congress-latest.csv");
+  assert.ok(latest.lines.length > 15 && latest.lines[0].includes("Official filing"));
+
+  await page.click("#tab-explore");
+  await page.waitForSelector(".map__cell");
+  const map = await save();
+  assert.equal(map.name, "congress-market-map.csv");
+  assert.equal(map.lines.length, await page.locator(".map__cell").count() + 1);
+
+  await page.click("#tab-compare");
+  await page.click("#moreBtn");
+  await page.click('[data-action="export-view"].menu__item');
+  await page.locator(".toast", { hasText: "Pick two members" }).waitFor();
+  await page.locator('[data-action="compare-pair"]').first().click();
+  await page.waitForSelector(".facts");
+  const pair = await save();
+  assert.equal(pair.name, "congress-compare.csv");
+  const trades = (await page.locator(".facts td").first().innerText()).replace(/,/g, "");
+  assert.equal(pair.lines[1].split(",")[2], trades);
+}));

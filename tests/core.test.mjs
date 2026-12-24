@@ -407,7 +407,7 @@ describe("buy signals", () => {
   });
 });
 
-import { firstListed, liveRecord } from "../js/core/signals.js";
+import { firstListed, liveRecord, recordList } from "../js/core/signals.js";
 import { stockTimeline, stockMembers } from "../js/core/stock.js";
 
 test("live record: each stock counts once, from the day after it joined the list", () => {
@@ -606,4 +606,15 @@ describe("explore, compare and search", () => {
     assert.equal(applyFilters(sits, { ...DEFAULT_FILTERS, committee: "HSAS" }).rows.length, 1);
     assert.equal(decodeState("state=ZZ&industry=nope&size=7&committee=<b>").filters.state, "");
   });
+});
+
+test("every published list is kept, including a second change on the same day", () => {
+  const log = { lists: [] };
+  assert.equal(recordList(log, ["A", "B"], "2027-01-04T11:00:00.000Z"), true);
+  assert.equal(recordList(log, ["A", "B"], "2027-01-05T11:00:00.000Z"), false); // unchanged
+  assert.equal(recordList(log, ["A", "C"], "2027-01-05T15:00:00.000Z"), true);
+  assert.equal(recordList(log, ["D"], "2027-01-05T18:00:00.000Z"), true);
+  assert.equal(recordList(log, [], "2027-01-06T11:00:00.000Z"), false);
+  assert.deepEqual(log.lists.map((l) => [l.date, l.tickers.join()]), [["2027-01-04", "A,B"], ["2027-01-05", "A,C"], ["2027-01-05", "D"]]);
+  assert.equal(firstListed(log.lists).get("C"), "2027-01-05");
 });

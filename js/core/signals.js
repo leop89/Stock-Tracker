@@ -121,6 +121,13 @@ export function buildSignals(rows, { history, prices, today }) {
 
 /* ---------- Live record ---------- */
 
+/** Add today's list to the log if it differs from the last one published, even earlier the same day. */
+export function recordList(log, tickers, at, rule = SIGNAL_RULE) {
+  if (!tickers.length || log.lists.at(-1)?.tickers.join() === tickers.join()) return false;
+  log.lists.push({ date: at.slice(0, 10), at, rule, tickers });
+  return true;
+}
+
 /** Ticker → the date it first appeared on a published list. */
 export function firstListed(lists) {
   const map = new Map();

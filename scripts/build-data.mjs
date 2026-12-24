@@ -21,7 +21,7 @@ import { SITE_URL, UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
 import { encodeFiling } from "../js/data/filings.js";
 import { enrich } from "../js/core/analytics.js";
-import { buildSignals, firstListed, liveRecord, SIGNAL_RULE } from "../js/core/signals.js";
+import { buildSignals, firstListed, recordList, liveRecord } from "../js/core/signals.js";
 import { buildFeeds } from "../js/core/feeds.js";
 import { buildArchive } from "./build-archive.mjs";
 
@@ -234,11 +234,7 @@ async function writeSignals() {
   const signals = buildSignals(rows, { history, prices, today });
   // Keep every list as it was published; the live record is worked out from this file.
   const log = (await read("picks.json")) ?? { lists: [] };
-  const now = signals.picks.map((p) => p.ticker), last = log.lists.at(-1);
-  if (now.length && last?.date !== today && last?.tickers.join() !== now.join()) {
-    log.lists.push({ date: today, rule: SIGNAL_RULE, tickers: now });
-    await writeJSON(join(DATA, "picks.json"), log);
-  }
+  if (recordList(log, signals.picks.map((p) => p.ticker), new Date().toISOString())) await writeJSON(join(DATA, "picks.json"), log);
   signals.live = liveRecord(log.lists, { history, bench: prices[RULES.benchmark] });
   await writeJSON(join(DATA, "signals.json"), signals);
   return { picks: signals.picks.map((p) => p.ticker).join(" ") };

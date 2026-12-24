@@ -38,9 +38,21 @@ jobs:
         id: build
         run: node scripts/build-data.mjs
 
+      # Nothing is published unless the site works with it. If a check fails, the site keeps
+      # yesterday's data and GitHub emails the owner. The browser run gets a second try, so a
+      # slow machine doesn't hold back a good update.
+      - name: Check the new data
+        id: check
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        run: |
+          npm run test:data
+          npm install --no-save --no-package-lock playwright@1.66.1
+          npx playwright install --with-deps chromium
+          npm run test:browser || npm run test:browser
+
       - name: Commit changes
         id: commit
-        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

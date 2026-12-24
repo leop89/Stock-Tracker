@@ -41,7 +41,7 @@ Stock trades by members of the U.S. House and Senate since 2012, with **late fil
 - **What if:** what you'd have now if you'd copied a member (or everyone) the day after each disclosure, against the same money in the S&P 500. Pick the amount, hold or sell when they do, and see the result without the best stock.
 - **Shareable state:** every view is a URL. `#tab=trades&chamber=senate&late=1&member=…` restores the exact screen.
 - **Ticker hover cards** with price, 1-month sparkline and filing stats. Click a ticker to filter by it.
-- **CSV export** of whatever you're looking at.
+- **CSV export** of the tab you're looking at.
 - **Light and dark themes** that follow the OS by default.
 - **Keyboard:** <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>7</kbd> tabs, <kbd>r</kbd> random member, <kbd>Esc</kbd> close, <kbd>?</kbd> shortcuts. Menus and tabs follow WAI-ARIA patterns.
 
@@ -122,7 +122,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 73 unit tests (`npm test`) and 19 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- 74 unit tests (`npm test`), 4 data checks (`npm run test:data`) and 20 browser tests (`npm run test:browser`) run in CI on every push. The daily job runs the data checks and browser tests on fresh data before publishing it; if any fail, the site keeps the last good data. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) covers every tab, the profile and stock pages and the menus in both themes. It shows one accepted moderate note: the alerts menu sits outside a page landmark.
 - Text contrast is at least 4.5:1 throughout, and the green/red chart colors differ enough in brightness to pass a colorblind separation check in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

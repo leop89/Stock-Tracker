@@ -374,7 +374,11 @@ test("State & local: filters, typing, a stock's holders, details, links and expo
   assert.ok(+(await total()) < +all);
   await page.click("[data-action=reset-local]");
 
-  await page.locator("[data-input=local-find]").pressSequentially("superior court", { delay: 60 });
+  // Slower than the typing pause, on a slow computer, so the list redraws between letters.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await page.locator("[data-input=local-find]").pressSequentially("superior court", { delay: 210 });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await page.waitForFunction(() => /find=superior\+court/.test(location.hash));
   assert.equal(await page.locator("[data-input=local-find]").inputValue(), "superior court");
   assert.ok((await page.locator("#view-local tbody .col-office").allInnerTexts()).every((t) => /Superior Court/.test(t)));

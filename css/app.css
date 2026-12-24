@@ -811,7 +811,7 @@ table.data--local .col-holdings { width: 42%; white-space: normal; }
   .search { flex: 0 1 300px; min-width: 0; }
 }
 @media (max-width: 1420px) { .filterbar__label { display: none; } }
-@media (max-width: 1290px) { .tabs-meta { display: none; } }
+@media (max-width: 1500px) { .tabs-meta { display: none; } }
 @media (max-width: 1100px) {
   .hero__top, .grid-even { grid-template-columns: minmax(0, 1fr); }
   .grid-2 { grid-template-columns: minmax(0, 1fr); }
@@ -854,11 +854,15 @@ table.data--local .col-holdings { width: 42%; white-space: normal; }
   .disclosure__perf { grid-column: 2 / -1; }
 }
 /* Phones: tables drop their minor columns, or become cards. */
-@media (max-width: 960px) {
+@media (max-width: 1140px) {
   .tabs-row { margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) var(--space-4); }
   .tabs { border-top: 0; }
   .tabs { width: 100%; overflow-x: auto; scrollbar-width: none; border-radius: 0; border-inline: 0; padding: 5px var(--space-4); }
   .tabs::-webkit-scrollbar { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1140px) {
+  .tabs-row { margin-inline: -24px; }
+  .tabs { padding-inline: 24px; }
 }
 @media (max-width: 760px) {
   .suggest { left: 0; right: 0; width: auto; }

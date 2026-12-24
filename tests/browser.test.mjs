@@ -401,3 +401,19 @@ test("State & local: filters, typing, a stock's holders, details, links and expo
   await page.locator("#view-local .ticker").first().click();
   await page.waitForSelector("#drawerPanel .drawer__close");
 }));
+
+test("the whole row of tabs is reachable at every width", () => visit("", async (page) => {
+  await loaded(page);
+  for (const width of [400, 761, 960, 1010, 1100, 1141, 1300, 1501]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const tab of ["trades", "local"]) {
+      await page.click(`#tab-${tab}`);
+      await page.waitForTimeout(250);
+      await noSidewaysScroll(page);
+      const box = await page.locator(`#tab-${tab}`).boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width, `${tab} is cut off at ${width}px`);
+      const meta = await page.locator("#tabsMeta").boundingBox(), row = await page.locator(".tabs").boundingBox();
+      assert.ok(!meta?.width || row.x + row.width <= meta.x + 1, `tabs run into the summary at ${width}px`);
+    }
+  }
+}));

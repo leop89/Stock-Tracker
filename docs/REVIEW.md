@@ -197,7 +197,7 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 
 # v3.0: a brighter, more interactive site
 
-- **Theme.** Indigo surfaces, a gradient headline panel and colored tiles, in both themes. Text contrast and chart colors were rechecked: buy and sell stay distinguishable for colorblind readers.
+- **Theme.** Indigo surfaces, a gradient headline panel and colored tiles, in both themes. Text contrast and chart colors were rechecked: buy (green) and sell (red) differ in brightness, so they stay distinguishable for colorblind readers.
 - **Explore and Compare tabs**, search suggestions, extra filters, saved views, clickable chart months and a random member button. All of it runs on data the page already had, so nothing new is downloaded.
 - **Moving strip.** It has a pause button, pauses on hover and focus, and doesn't move at all for people who ask their device for reduced motion.
 - **Found in testing:** selecting an empty month led to a blank screen, and leaving a month forgot the earlier dates. Both fixed. Profiles scored only a member's 25 latest buys while the leaderboard scored all of them, so the same person could show two different results. Both now score every buy.

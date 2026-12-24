@@ -124,7 +124,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 - 73 unit tests (`npm test`) and 19 browser tests (`npm run test:browser`) run in CI on every push. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) covers every tab, the profile and stock pages and the menus in both themes. It shows one accepted moderate note: the alerts menu sits outside a page landmark.
-- Text contrast is at least 4.5:1 throughout, and the buy/sell chart colors were validated for colorblind separation in both themes.
+- Text contrast is at least 4.5:1 throughout, and the green/red chart colors differ enough in brightness to pass a colorblind separation check in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.
 
 See [docs/REVIEW.md](docs/REVIEW.md) for a design and engineering review of the previous version and what changed.

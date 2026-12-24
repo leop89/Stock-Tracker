@@ -128,7 +128,7 @@ node scripts/build-data.mjs     # refresh data/ yourself (needs network)
 
 ## Quality checks
 
-- 80 unit tests (`npm test`), 5 data checks (`npm run test:data`) and 24 browser tests (`npm run test:browser`) run in CI on every push. The daily job runs the data checks and browser tests on fresh data before publishing it; if any fail, the site keeps the last good data. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
+- 81 unit tests (`npm test`), 5 data checks (`npm run test:data`) and 24 browser tests (`npm run test:browser`) run in CI on every push. The daily job runs the data checks and browser tests on fresh data before publishing it; if any fail, the site keeps the last good data. The browser tests load the real data in Chromium at desktop and phone sizes, and fail on any script error, blocked resource or outside request.
 - An automated accessibility audit (axe-core) covers every tab, the profile and stock pages and the menus in both themes. It shows one accepted moderate note: the alerts menu sits outside a page landmark.
 - Text contrast is at least 4.5:1 throughout, and the green/red chart colors differ enough in brightness to pass a colorblind separation check in both themes.
 - Manually tested at 1440px and 390px with keyboard-only navigation.

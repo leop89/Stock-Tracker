@@ -23,6 +23,9 @@ const HOUSE = "https://disclosures-clerk.house.gov/public_disc/";
 const SENATE = "https://efdsearch.senate.gov";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Raise this when a reader improves, so reports it read before are read again. */
+export const READER = 2;
+
 /** @typedef {{code:string, id:string, member:string, chamber:"House"|"Senate", filed:string, scanned:boolean, year?:number}} Filing */
 
 /* ---------- Amounts ---------- */
@@ -107,9 +110,11 @@ export function parseSenatePTR(html) {
   return [...body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(([, tr]) => {
     const [, date, , symbol, name, kind, type, amount] = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => plain(c[1]));
     if (!amount) return null;
-    const written = name.match(/^([A-Z]{1,5}) - /)?.[1]; // "TPYP - Tortoise …" with the ticker box left empty
+    // With the ticker box left empty, the symbol is often in the name: "TPYP - Tortoise …", "Recruit Holdings ADR (RCRUY)"
+    const before = name.match(/^([A-Z]{1,5}) ?- (?=\w)/), after = name.match(/\(([A-Z]{1,5}(?:\.[A-Z])?)\)/);
+    const company = before && !(symbol && symbol !== "--") ? name.slice(before[0].length) : after ? name.slice(0, after.index).trim() : name;
     return {
-      ticker: symbol && symbol !== "--" ? symbol.split(" ")[0] : written ?? "", company: written ? name.slice(written.length + 3) : name, kind,
+      ticker: symbol && symbol !== "--" ? symbol.split(" ")[0] : before?.[1] ?? after?.[1] ?? "", company, kind,
       option: /option/i.test(kind) ? optionTerms(name) : "",
       type: /purchase/i.test(type) ? "buy" : /sale/i.test(type) ? "sell" : "exchange", date, amount: rangeMiddle(amount), status: ""
     };
@@ -125,9 +130,28 @@ export function senateFilings(rows) {
 }
 
 /* ---------- Shared shape ---------- */
+const BOILERPLATE = /\b(the|new|common|ordinary|registered|stock|shares?|(un)?sponsored|adrs?|ads|american depositary (receipts?|shares?)|class [a-z]|incorporated|inc|corporation|corp|company|co|limited|ltd|plc|llc|lp|nv|sa|ag|se|spa|asa|ab)\b/g;
+const nameKey = (s) => s.toLowerCase().replace(/&amp;|&/g, " and ").replace(/[.']/g, "").replace(/[^a-z0-9]+/g, " ").replace(BOILERPLATE, " ").replace(/\band\b/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Look a company up by name among stocks the site already has. Only an exact match, once words
+ * like "Inc" and "ADR" are set aside, that leads to a single symbol counts.
+ */
+export function symbolFinder(known) {
+  const byName = new Map();
+  for (const t of known) {
+    const k = t.option ? "" : nameKey(t.company);
+    if (k.length < 4) continue;
+    if (!byName.has(k)) byName.set(k, new Set());
+    byName.get(k).add(t.ticker);
+  }
+  return (name) => { const found = byName.get(nameKey(name)); return found?.size === 1 ? [...found][0] : ""; };
+}
+
 /** Parsed rows → the site's Trade records; anything that isn't a listed stock, fund, coin or option is dropped. */
-export function toTrades(filing, parsed) {
+export function toTrades(filing, parsed, findSymbol = null) {
   return parsed
+    .map((r) => (r.ticker || !findSymbol || r.kind !== "Stock" ? r : { ...r, ticker: findSymbol(r.company) }))
     .filter((r) => r.ticker && !NOT_STOCK.has(r.kind) && !/bond|municipal|non-public|government/i.test(r.kind) && !/^deleted/i.test(r.status))
     .map((r) => {
       const coin = r.kind === "CT" || /crypto/i.test(r.kind);
@@ -137,10 +161,10 @@ export function toTrades(filing, parsed) {
 }
 
 /* ---------- Network ---------- */
-export function officialSource({ userAgent, roster, gapMs = 400 }) {
+export function officialSource({ userAgent, roster, findSymbol = null, gapMs = 400, senateGapMs = 2000 }) {
   const jar = new Map();
   async function get(url, options = {}) {
-    await sleep(gapMs);
+    await sleep(url.startsWith(SENATE) ? Math.max(gapMs, senateGapMs) : gapMs); // the Senate site refuses visitors who hurry
     const res = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(60_000), ...options, headers: { "User-Agent": userAgent, ...(url.startsWith(SENATE) && jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } : {}), ...options.headers } });
     if (url.startsWith(SENATE)) for (const c of res.headers.getSetCookie()) { const [k, ...v] = c.split(";")[0].split("="); jar.set(k, v.join("=")); }
     return res;
@@ -188,7 +212,7 @@ export function officialSource({ userAgent, roster, gapMs = 400 }) {
     if (filing.chamber === "Senate") {
       const res = await get(`${SENATE}/search/view/ptr/${filing.id}/`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return toTrades(filing, parseSenatePTR(await res.text()));
+      return toTrades(filing, parseSenatePTR(await res.text()), findSymbol);
     }
     const res = await get(`${HOUSE}ptr-pdfs/${filing.year}/${filing.id}.pdf`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

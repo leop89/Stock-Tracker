@@ -220,3 +220,10 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - **Keyboard.** Charts can be read and picked with the arrow keys; shortcuts no longer act behind menus or profiles.
 - **Typing the first search letter** takes about a quarter of the time it did on a slow phone.
 - **Growth.** Recent trades add about 80 KB (compressed) a year and need no splitting for several years.
+
+# v4.1: proving it
+
+- **Executive trades checked by hand.** 32 random trades (20 of the president's, 12 by others) were compared with the original pages, and 28 rows read off random scanned pages were looked up in the data. All 60 matched on company, side, date and amount.
+- **Outage drill.** With the main source switched off and the data wound back to November 20, the backup recovered 3,511 of 3,843 House trades. Nearly all the rest were scanned from paper, 309 of them in one report. Rerun it with `node scripts/build-data.mjs --main-down`.
+- **Senate reader.** Many Senate reports leave the ticker box empty and print the symbol in the company name. Reading it there took the nine worst reports from about half to 97% (on 852 trades). With no symbol at all, an exact company-name match is used if it leads to one symbol.
+- **Senate site limits.** It refuses visitors who ask too fast, so the job waits two seconds between requests and asks again once, later, for any it was refused.

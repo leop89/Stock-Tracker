@@ -7,6 +7,7 @@
 //
 //   node scripts/build-data.mjs            # everything
 //   node scripts/build-data.mjs --skip-prices
+//   node scripts/build-data.mjs --main-down  # drill: carry on without the main source (don't commit the result)
 //
 // Reuses the browser's own normalizers so the snapshot and the live path can't drift.
 
@@ -23,7 +24,7 @@ import { enrich } from "../js/core/analytics.js";
 import { buildSignals, firstListed, recordList, liveRecord } from "../js/core/signals.js";
 import { buildFeeds } from "../js/core/feeds.js";
 import { buildArchive } from "./build-archive.mjs";
-import { officialSource } from "./official.mjs";
+import { officialSource, symbolFinder, READER } from "./official.mjs";
 import { REPO, FILES, officialFile, executiveTrades } from "./executive.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -35,6 +36,7 @@ const CONFIG = {
   minTradesToPublish: 50,    // refuse to overwrite a good snapshot with a near-empty one
   requestGapMs: 300,
   officialPerRun: 400,       // filings read directly in one run
+  officialRetryMs: 60_000,   // wait before asking again for any that failed
   priceConcurrency: 4,
   priceActiveDays: 400,      // tickers traded this recently are repriced daily
   priceStaleDays: 7,         // the rest are repriced about weekly
@@ -81,6 +83,7 @@ async function readJSON(path) {
    (scripts/official.mjs), which also keeps the site going when it is down.
    data/official.json: { checked: { filing: trades found, or -1 if scanned }, ...packed trades } */
 async function mainSource() {
+  if (args.has("--main-down")) throw new Error("switched off for a drill");
   const raw = [];
   const stopBefore = addDays(ARCHIVE_CUTOFF, -10);
   let reachedCutoff = false;
@@ -106,10 +109,11 @@ async function mainSource() {
 const tradeKey = (t) => [t.ticker, t.date, t.side, t.amount].join("|");
 
 /** Read filings `have` lacks. Returns every trade from filings read this way, now or before. */
-async function officialTrades(have, { trusted }) {
+async function officialTrades(have, { trusted, known }) {
   const path = join(DATA, "official.json");
-  const saved = (await readJSON(path)) ?? { checked: {} };
-  const source = officialSource({ userAgent: UA, roster: await readJSON(join(DATA, "roster.json")) });
+  const stored = await readJSON(path);
+  const saved = stored?.reader === READER ? stored : { checked: {} };
+  const source = officialSource({ userAgent: UA, roster: await readJSON(join(DATA, "roster.json")), findSymbol: symbolFinder(known) });
   const byFiling = Map.groupBy(have, (t) => t.filing);
   const results = await Promise.allSettled([source.listHouse(ARCHIVE_CUTOFF), source.listSenate(ARCHIVE_CUTOFF)]);
   const [house, senate] = results.map((r) => r.value ?? []);
@@ -133,17 +137,27 @@ async function officialTrades(have, { trusted }) {
   const checked = saved.checked;
   const trades = unpackTrades(saved);
   const missing = [...house, ...senate].filter((f) => !byFiling.has(f.code) && checked[f.code] === undefined).sort((a, b) => (a.filed < b.filed ? 1 : -1));
-  let failed = 0, added = 0;
-  for (const f of missing.slice(0, CONFIG.officialPerRun)) {
-    if (f.scanned) { checked[f.code] = -1; continue; }
-    try {
-      const found = await source.read(f);
-      checked[f.code] = found ? found.length : -1;
-      if (found?.length) { trades.push(...found); added += found.length; log(`  added ${f.member} ${f.filed}: ${found.length} trades (${f.code})`); }
-    } catch (err) { failed++; log(`  ${f.code}: ${err.message}`); if (failed >= 5) break; }
-  }
-  if (problems.length || failed) log(`  official filings: ${problems.join("; ")} ${failed} unreadable this time`);
-  await writeJSON(path, { checked, ...packTrades(trades) });
+  let added = 0;
+  /** Read each filing; returns the ones that couldn't be read. Stops after five in a row. */
+  const readAll = async (filings) => {
+    const failed = [];
+    let inARow = 0;
+    for (const f of filings) {
+      if (f.scanned) { checked[f.code] = -1; continue; }
+      if (inARow >= 5) { failed.push(f); continue; }
+      try {
+        const found = await source.read(f);
+        inARow = 0;
+        checked[f.code] = found ? found.length : -1;
+        if (found?.length) { trades.push(...found); added += found.length; log(`  added ${f.member} ${f.filed}: ${found.length} trades (${f.code})`); }
+      } catch (err) { inARow++; failed.push(f); log(`  ${f.code}: ${err.message}`); }
+    }
+    return failed;
+  };
+  let failed = await readAll(missing.slice(0, CONFIG.officialPerRun));
+  if (failed.length) { await sleep(CONFIG.officialRetryMs); failed = await readAll(failed); } // the Senate site sometimes refuses one
+  if (problems.length || failed.length) log(`  official filings: ${problems.join("; ")} ${failed.length} left for the next run`);
+  await writeJSON(path, { reader: READER, checked, ...packTrades(trades) });
   log(`official filings: ${house.length} House and ${senate.length} Senate since ${ARCHIVE_CUTOFF}, ${missing.length} not in the main source, ${added} trades added`);
   return trades;
 }
@@ -164,7 +178,7 @@ async function buildTrades() {
   try { main = await mainSource(); } catch (err) { mainError = err; main = before; log(`main source FAILED: ${err.message}`); }
 
   let extra;
-  try { extra = await officialTrades(main, { trusted: !mainError }); status.official = { ok: true, trades: extra.length }; }
+  try { extra = await officialTrades(main, { trusted: !mainError, known: main.concat(archive) }); status.official = { ok: true, trades: extra.length }; }
   catch (err) {
     status.official = { ok: false, error: err.message };
     if (mainError) throw new Error(`${mainError.message}; backup: ${err.message}`, { cause: err });

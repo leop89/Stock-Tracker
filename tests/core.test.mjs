@@ -619,7 +619,7 @@ test("every published list is kept, including a second change on the same day", 
   assert.equal(firstListed(log.lists).get("C"), "2027-01-05");
 });
 
-import { parseHousePTR, parseSenatePTR, houseFilings, senateFilings, toTrades, rangeMiddle } from "../scripts/official.mjs";
+import { parseHousePTR, parseSenatePTR, houseFilings, senateFilings, toTrades, rangeMiddle, symbolFinder } from "../scripts/official.mjs";
 import { executiveTrades, personName } from "../scripts/executive.mjs";
 import { dropDisclosedBefore } from "../js/data/archive.js";
 
@@ -641,6 +641,13 @@ describe("official filings", () => {
     const page = `<table><tbody>${row(2, "11/27/2026", "Joint", '<a href="#">WFC</a>', "Wells Fargo &amp; Company Common Stock", "Stock", "Sale (Full)", "$1,001 - $15,000", "--")}${row(1, "11/10/2026", "Joint", "--", "TPYP - Tortoise Fund", "Stock", "Purchase", "$15,001 - $50,000", "--")}${row(3, "11/10/2026", "Self", "--", "Some City Bond", "Municipal Security", "Purchase", "$15,001 - $50,000", "--")}</tbody></table>`;
     const trades = toTrades({ code: "s1", member: "John Boozman", chamber: "Senate", filed: "2026-12-22" }, parseSenatePTR(page));
     assert.deepEqual(trades.map((t) => [t.ticker, t.company, t.side, t.amount]), [["WFC", "Wells Fargo & Company", -1, 8000], ["TPYP", "Tortoise Fund", 1, 32500]]);
+  });
+  test("a Senate report without symbols: from the name if printed there, else an exact company match", () => {
+    const row = (name) => `<tr>${["1", "03/30/2026", "Joint", "--", name, "Stock", "Purchase", "$1,001 - $15,000", "--"].map((x) => `<td>${x}</td>`).join("")}</tr>`;
+    const page = `<tbody>${["Recruit Holdings Co Ltd Unsponsored ADR (RCRUY)", "SDZNY- Sandoz Group AG ADR", "ROLLS-ROYCE HOLDINGS PLC SPONSORED ADR", "Alphabet Inc", "Nobody Knows Inc"].map(row).join("")}</tbody>`;
+    const known = [["RYCEY", "Rolls-Royce Holdings PLC"], ["GOOG", "Alphabet Inc"], ["GOOGL", "Alphabet Inc"]].map(([ticker, company]) => ({ ticker, company, option: "" }));
+    const trades = toTrades({ code: "s1", member: "A", chamber: "Senate", filed: "2026-04-20" }, parseSenatePTR(page), symbolFinder(known));
+    assert.deepEqual(trades.map((x) => x.ticker), ["RCRUY", "SDZNY", "RYCEY"]); // two Alphabet symbols: too unclear to pick one
   });
   test("the filing lists: only trade reports, with the person's usual name, and paper ones marked", () => {
     const m = (type, id, last, first, seat) => `<Member><Last>${last}</Last><First>${first}</First><FilingType>${type}</FilingType><StateDst>${seat}</StateDst><FilingDate>12/22/2026</FilingDate><DocID>${id}</DocID></Member>`;

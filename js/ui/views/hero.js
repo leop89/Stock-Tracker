@@ -25,14 +25,14 @@ function strip(rows, paused) {
 export function renderHero({ news, loading, paused, total }) {
   const cards = loading ? Array.from({ length: 4 }, () => html`<span class="headline"><span class="skel" style="width:100%;height:44px"></span></span>`) : news ? [
     headline({ tone: "blue", iconName: "bolt", label: "Biggest trade", value: `${news.biggest.member} ${VERB[news.biggest.side]} ${news.biggest.ticker}`, text: `About ${fmtMoney(news.biggest.amount)}`, action: "open-member", key: news.biggest.member }),
-    news.popular ? headline({ tone: "green", iconName: "trend", label: "Most popular buy", value: news.popular.company || news.popular.key, text: `${plural(news.popular.n, "member")} bought it`, action: "open-stock", key: news.popular.key }) : "",
+    news.popular ? headline({ tone: "green", iconName: "trend", label: "Most popular buy", value: news.popular.company || news.popular.key, text: `${plural(news.popular.n, "person", "people")} bought it`, action: "open-stock", key: news.popular.key }) : "",
     headline({ tone: "pink", iconName: "users", label: "Busiest trader", value: news.busiest.key, text: `${plural(news.busiest.n, "trade")} disclosed`, action: "open-member", key: news.busiest.key }),
     headline({ tone: "amber", iconName: "clock", label: "Slowest to tell", value: news.slow.member, text: `${fmtInt(news.slow.delayDays)} days to disclose ${news.slow.ticker}`, action: "open-member", key: news.slow.member })
   ] : [];
   return html`<div class="hero">
     <div class="hero__top">
       <div class="hero__intro">
-        <h1 class="hero__title">See what <em>Congress</em> is trading</h1>
+        <h1 class="hero__title">See what <em>Washington</em> is trading</h1>
         <p>${total ? `${fmtInt(total)} trades since 2012: ` : ""}who bought what, how late they told us, and whether it paid off.</p>
         <div class="hero__actions">
           <button type="button" class="btn btn--primary" data-action="set-tab" data-value="explore">${icon("map", { size: 16 })}Explore the map</button>

@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { unpackTrades } from "../js/data/archive.js";
 import { ALL_FEED } from "../js/core/feeds.js";
+import { filingUrl } from "../js/data/filings.js";
 
 const ROOT = new URL("../", import.meta.url);
 const read = async (f) => JSON.parse(await readFile(new URL(`data/${f}`, ROOT), "utf8"));
@@ -13,13 +14,14 @@ const read = async (f) => JSON.parse(await readFile(new URL(`data/${f}`, ROOT), 
 const before = (f) => { try { return JSON.parse(execFileSync("git", ["show", `HEAD:data/${f}`], { cwd: ROOT, maxBuffer: 1e8, stdio: ["ignore", "pipe", "ignore"] })); } catch { return null; } };
 const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 
-for (const [file, least] of [["trades.json", 50], ["archive.json", 50_000]]) {
+for (const [file, least] of [["trades.json", 50], ["archive.json", 50_000], ["executive.json", 5_000]]) {
   test(`${file}: complete and believable`, async () => {
     const json = await read(file), rows = unpackTrades(json), old = before(file);
     assert.ok(rows.length >= least, `only ${rows.length} trades`);
-    if (old?.cutoff === json.cutoff) assert.ok(rows.length >= old.rows.length * 0.8, `${rows.length} trades, down from ${old.rows.length}`);
+    if (old && old.cutoff === json.cutoff) assert.ok(rows.length >= old.rows.length * 0.8, `${rows.length} trades, down from ${old.rows.length}`);
     const bad = rows.filter((t) => !/^\d{4}-\d\d-\d\d$/.test(t.date) || t.date > tomorrow || !t.member || !t.ticker || !(t.amount >= 0) || (t.filed && (t.filed < t.date || t.filed > tomorrow)));
     assert.deepEqual(bad.slice(0, 3), [], `${bad.length} broken rows`);
+    assert.deepEqual(rows.filter((t) => t.filing && !filingUrl(t.filing)).slice(0, 3), [], "filing links that don't work");
     const share = (f) => rows.filter(f).length / rows.length;
     assert.ok(share((t) => t.side) > 0.95, "too many trades are neither buys nor sells");
     assert.ok(share((t) => t.member === "Unknown" || t.chamber === "N/A") < 0.02, "too many unknown members");

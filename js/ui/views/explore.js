@@ -42,7 +42,7 @@ function stateMap(states, selected) {
     const share = s ? Math.sqrt(s.volume / max) : 0;
     // Skips the mid tones where neither dark nor white letters are readable.
     const heat = !s ? 0 : share > 0.7 ? 78 + 22 * share : 10 + 60 * share;
-    const label = s ? `${name}: ${fmtMoney(s.volume)}, ${plural(s.members.size, "member")}` : `${name}: no trades`;
+    const label = s ? `${name}: ${fmtMoney(s.volume)}, ${plural(s.members.size, "person", "people")}` : `${name}: no trades`;
     return html`<button type="button" class="state ${s ? "" : "is-empty"} ${share > 0.7 ? "is-hot" : ""}" style="grid-area:${row + 1}/${col + 1};--heat:${heat.toFixed(0)}%" data-action="set-extra" data-key="state" data-value="${id}" aria-pressed="${selected === id ? "true" : "false"}" aria-label="${id}, ${label}" title="${label}" ${s ? "" : raw("disabled")}>${id}</button>`;
   })}</div>`;
 }
@@ -72,7 +72,7 @@ export function renderExplore({ loading, groups, states, industries, slow, dems,
     </section>
     <div class="grid-even">
       <section class="card" aria-labelledby="states-title">
-        <div class="card__head"><div><h2 class="card__title" id="states-title">${icon("pin", { size: 15 })}By state</h2><p class="card__sub">Trading by each state's members. Select a state to filter.</p></div>
+        <div class="card__head"><div><h2 class="card__title" id="states-title">${icon("pin", { size: 15 })}By state</h2><p class="card__sub">Trading by each state's members of Congress. Select a state to filter.</p></div>
           ${filters.state ? html`<button type="button" class="btn btn--sm" data-action="set-extra" data-key="state" data-value="${filters.state}">Show all states</button>` : ""}</div>
         <div class="card__body">${stateMap(states, filters.state)}
           <p class="states__top">${states.length > 1 ? html`Most: ${states.slice(0, 3).map((s, i) => html`${i ? ", " : ""}<strong>${stateName(s.key)}</strong> ${fmtMoney(s.volume)}`)}` : ""}</p></div>
@@ -83,11 +83,11 @@ export function renderExplore({ loading, groups, states, industries, slow, dems,
         <div class="card__body">${industryBars(industries, filters.industry)}</div>
       </section>
       <section class="card" aria-labelledby="fav-title">
-        <div class="card__head"><div><h2 class="card__title" id="fav-title">${icon("star", { size: 15 })}Party favorites</h2><p class="card__sub">Stocks bought by the most members, minus those who sold</p></div></div>
+        <div class="card__head"><div><h2 class="card__title" id="fav-title">${icon("star", { size: 15 })}Party favorites</h2><p class="card__sub">Stocks bought by the most people, minus those who sold</p></div></div>
         <div class="card__body favs-row">${favorites(dems, "D", "Democrats")}${favorites(reps, "R", "Republicans")}</div>
       </section>
       <section class="card" aria-labelledby="slow-title">
-        <div class="card__head"><div><h2 class="card__title" id="slow-title">${icon("clock", { size: 15 })}Slowest to disclose</h2><p class="card__sub">Typical days from trade to disclosure, members with 10 or more trades. The limit is 45.</p></div></div>
+        <div class="card__head"><div><h2 class="card__title" id="slow-title">${icon("clock", { size: 15 })}Slowest to disclose</h2><p class="card__sub">Typical days from trade to disclosure, people with 10 or more trades. The limit is 45.</p></div></div>
         <div class="card__body"><div class="bars">${slow.map((m) => html`<button type="button" class="bars__row bars__row--person" data-action="open-member" data-member="${m.member}">
           <span class="bars__label">${m.member} ${C.party(m.party)}</span><span class="bars__track"><span class="w" style="width:${pct(m.median / maxDelay)}"></span></span><span class="bars__value">${plural(Math.round(m.median), "day")}</span></button>`)}</div>
           ${slow.length ? "" : html`<p class="is-muted">No one has enough trades in this view.</p>`}</div>

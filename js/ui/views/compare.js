@@ -1,4 +1,4 @@
-// Compare two members side by side.
+// Compare two people side by side.
 import { html } from "../../lib/html.js";
 import { icon } from "../icons.js";
 import * as C from "../components.js";
@@ -8,14 +8,14 @@ import { fmtInt, fmtMoney, fmtPct, fmtPts, plural } from "../../lib/format.js";
 const width = (x, max) => `${max ? ((x / max) * 100).toFixed(1) : 0}%`;
 
 function picker(side, value) {
-  const n = side === "a" ? "First member" : "Second member";
+  const n = side === "a" ? "First person" : "Second person";
   return html`<label class="versus__pick"><span class="sr-only">${n}</span><input class="input" id="compare-${side}" list="compareList" value="${value}" placeholder="${n} (type a name)" autocomplete="off" spellcheck="false" data-change="compare" data-side="${side}"></label>`;
 }
 
 function person(p, side) {
-  if (!p) return html`<div class="versus__person is-empty"><span class="drawer__avatar" aria-hidden="true">?</span><p>Pick a member</p></div>`;
+  if (!p) return html`<div class="versus__person is-empty"><span class="drawer__avatar" aria-hidden="true">?</span><p>Pick a person</p></div>`;
   return html`<div class="versus__person"><span class="drawer__avatar avatar--${p.party.replace("/", "")}" aria-hidden="true">${C.initials(p.name)}</span>
-    <div>${C.member(p.name)} ${C.party(p.party)}<p>${[p.chamber, p.state].filter(Boolean).join(" · ")}</p></div></div>`;
+    <div>${C.member(p.name)} ${C.party(p.party)}<p>${p.title || [p.chamber, p.state].filter(Boolean).join(" · ")}</p></div></div>`;
 }
 
 /** Mirrored bars: A grows left from the middle, B grows right. */
@@ -28,9 +28,9 @@ function mirror(title, iconName, rows, label, format) {
 export function renderCompare({ loading, names, a, b, cmp, ideas }) {
   if (loading) return html`<section class="card"><div class="card__body"><span class="skel" style="height:300px"></span></div></section>`;
   const head = html`<section class="card versus" aria-labelledby="versus-title">
-    <h2 id="versus-title">Compare two members</h2>
+    <h2 id="versus-title">Compare two people</h2>
     <div class="versus__row"><div class="versus__side versus__side--a">${picker("a", a?.name ?? "")}${person(a, "a")}</div>
-      <button type="button" class="versus__badge" data-action="swap-compare" aria-label="VS, swap the two members" title="Swap">VS</button>
+      <button type="button" class="versus__badge" data-action="swap-compare" aria-label="VS, swap the two people" title="Swap">VS</button>
       <div class="versus__side versus__side--b">${picker("b", b?.name ?? "")}${person(b, "b")}</div></div>
     <datalist id="compareList">${names.map((n) => html`<option value="${n}"></option>`)}</datalist>
     <div class="versus__ideas"><span>Try</span>${ideas.map(([x, y]) => html`<button type="button" class="btn btn--sm" data-action="compare-pair" data-a="${x}" data-b="${y}">${x} vs ${y}</button>`)}<button type="button" class="btn btn--sm" data-action="compare-random">${icon("dice", { size: 14 })}Random pair</button></div>
@@ -59,7 +59,7 @@ export function renderCompare({ loading, names, a, b, cmp, ideas }) {
       <tbody>${facts.map(([label, x, y, nx, ny]) => html`<tr><td class="${lead(nx, ny)}">${x}</td><th scope="row">${label}</th><td class="${lead(ny, nx)}">${y}</td></tr>`)}</tbody></table></section>
     <div class="grid-even">${mirror("Volume by year", "calendar", cmp.years, (k) => k, fmtMoney)}${mirror("Volume by industry", "layers", cmp.areas, areaLabel, fmtMoney)}</div>
     <section class="card" aria-labelledby="shared-title"><div class="card__head"><div><h3 class="card__title" id="shared-title">${icon("link", { size: 15 })}Stocks they've both traded</h3><p class="card__sub">${plural(cmp.shared.length, "stock")} in common${cmp.shared.length > 15 ? ", top 15 shown" : ""}</p></div></div>
-      <div class="card__body--flush">${C.table({ caption: "Stocks both members traded", rows: cmp.shared.slice(0, 15), layout: "shared", emptyState: C.empty({ title: "Nothing in common", small: true }), columns: [
+      <div class="card__body--flush">${C.table({ caption: "Stocks both people traded", rows: cmp.shared.slice(0, 15), layout: "shared", emptyState: C.empty({ title: "Nothing in common", small: true }), columns: [
         { key: "ticker", label: "Ticker", render: (s) => C.ticker(s.ticker) },
         { key: "company", label: "Company", render: (s) => html`<span class="asset" title="${s.company}">${s.company || "—"}</span>` },
         ...[["a", a.name], ["b", b.name]].map(([k, name]) => ({ key: k, label: name, num: true, render: (s) => html`<span class="t-buy">${s[k].buys}</span> bought, <span class="t-sell">${s[k].sells}</span> sold` }))

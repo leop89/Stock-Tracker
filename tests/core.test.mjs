@@ -618,3 +618,59 @@ test("every published list is kept, including a second change on the same day", 
   assert.deepEqual(log.lists.map((l) => [l.date, l.tickers.join()]), [["2027-01-04", "A,B"], ["2027-01-05", "A,C"], ["2027-01-05", "D"]]);
   assert.equal(firstListed(log.lists).get("C"), "2027-01-05");
 });
+
+import { parseHousePTR, parseSenatePTR, houseFilings, senateFilings, toTrades, rangeMiddle } from "../scripts/official.mjs";
+import { executiveTrades, personName } from "../scripts/executive.mjs";
+import { dropDisclosedBefore } from "../js/data/archive.js";
+
+describe("official filings", () => {
+  const pdf = "ID        Owner Asset                                           Transaction Date                 Notification Amount              Cap.\n                                                                Type                             Date                             Gains >\n                                                                                                                                  $200?\n\n          JT          CBIZ, Inc. Common Stock (CBZ) [ST] S                        11/03/2026 12/04/2026       $1,001 - $15,000\n\n                      F      S       : New\n                      S             O : Morgan Stanley - Select UMA Account # 1\n                      C          : Cash received in lieu of shares due to a Private Equity merger.\n\n\n          JT          Microsoft Corporation - Common            P                 11/11/2026     12/04/2026   $50,001 -\n                      Stock (MSFT) [ST]                                                                       $100,000\n                      F      S      : New\n                      S            O : Morgan Stanley - Portfolio Management Active Assets Account\n                      D           : SEC ID: 49587\n\n\n          JT          Microsoft Corporation - Common            S                 11/11/2026     12/04/2026   $250,001 -\n                      Stock (MSFT) [OP]                                                                       $500,000\n                      F      S      : New\n                      S            O : Morgan Stanley - Portfolio Management Active Assets Account\n                      D           : Call options; Strike price $340; Expires 2/19/2027\n\n          DC          Anthropic, PBC - Class A Common         P             11/27/2026 11/30/2026        $1,001 - $15,000\n                      Stock (ANT) [ST]\n                      F      S     : Deleted\n\n          SP          City Bond 5% Due 2030 [GS]              P             11/27/2026 11/30/2026        $15,001 - $50,000\n* For the complete list of asset type abbreviations\n";
+  const filing = { code: "2026/20037978", member: "Josh Gottheimer", chamber: "House", filed: "2026-12-15" };
+  test("a House report: wrapped names and amounts, options, deleted rows and bonds", () => {
+    const rows = parseHousePTR(pdf);
+    assert.equal(rows.length, 5);
+    const trades = toTrades(filing, rows);
+    assert.deepEqual(trades.map((t) => [t.ticker, t.type, t.date, t.amount, t.option]), [
+      ["CBZ", "sell", "2026-11-03", 8000, ""], ["MSFT", "buy", "2026-11-11", 75000, ""], ["MSFT", "sell", "2026-11-11", 375000, "Call $340 expires Feb 19, 2027"]
+    ]);
+    assert.equal(trades[1].company, "Microsoft Corporation");
+    assert.equal(trades[0].delayDays, 42);
+  });
+  test("a Senate report", () => {
+    const row = (...c) => `<tr>${c.map((x) => `<td> ${x} </td>`).join("")}</tr>`;
+    const page = `<table><tbody>${row(2, "11/27/2026", "Joint", '<a href="#">WFC</a>', "Wells Fargo &amp; Company Common Stock", "Stock", "Sale (Full)", "$1,001 - $15,000", "--")}${row(1, "11/10/2026", "Joint", "--", "TPYP - Tortoise Fund", "Stock", "Purchase", "$15,001 - $50,000", "--")}${row(3, "11/10/2026", "Self", "--", "Some City Bond", "Municipal Security", "Purchase", "$15,001 - $50,000", "--")}</tbody></table>`;
+    const trades = toTrades({ code: "s1", member: "John Boozman", chamber: "Senate", filed: "2026-12-22" }, parseSenatePTR(page));
+    assert.deepEqual(trades.map((t) => [t.ticker, t.company, t.side, t.amount]), [["WFC", "Wells Fargo & Company", -1, 8000], ["TPYP", "Tortoise Fund", 1, 32500]]);
+  });
+  test("the filing lists: only trade reports, with the person's usual name, and paper ones marked", () => {
+    const m = (type, id, last, first, seat) => `<Member><Last>${last}</Last><First>${first}</First><FilingType>${type}</FilingType><StateDst>${seat}</StateDst><FilingDate>12/22/2026</FilingDate><DocID>${id}</DocID></Member>`;
+    const roster = { legs: [{ b: "1", f: "Lucy", n: "", l: "McBath", o: "Lucy McBath", c: "House", s: "GA", d: 6 }] };
+    const list = houseFilings(m("P", "20035402", "McBath", "Lucia Kay Ms", "GA07") + m("P", "9116452", "Doe", "Jane", "TN08") + m("C", "1", "Doe", "Jane", "TN08"), 2026, roster);
+    assert.deepEqual(list.map((f) => [f.code, f.member, f.filed, f.scanned]), [["2026/20035402", "Lucy McBath", "2026-12-22", false], ["2026/9116452", "Jane Doe", "2026-12-22", true]]);
+    const id = "9285785f-5c74-4160-b9cb-6a3d8d364f9f";
+    assert.deepEqual(senateFilings([["John", "Boozman", "", `<a href="/search/view/paper/${id}/">x</a>`, "12/22/2026"]]).map((f) => [f.code, f.scanned]), [[`p${id}`, true]]);
+  });
+  test("ranges use the same middle as the main source", () => assert.deepEqual(["$1,001 - $15,000", "$50,001 - $100,000", "Over $50,000,000", "$711.30"].map(rangeMiddle), [8000, 75000, 50000000, 711]));
+  test("a trade the archive already has isn't added again", () => {
+    const t = (o) => ({ member: "A", ticker: "X", option: "", date: "2025-01-02", side: 1, amount: 8000, ...o });
+    assert.deepEqual(dropDisclosedBefore([t({}), t({ amount: 32500 }), t({ member: "B" })], [t({})], (x) => x.member).map((x) => [x.member, x.amount]), [["A", 32500], ["B", 8000]]);
+  });
+});
+
+test("executive branch: only checked rows with one clear symbol, and yearly reports are never marked late", () => {
+  const url = (file) => `https://extapps2.oge.gov/201/Presiden.nsf/PAS+Index/${"A".repeat(32)}/$FILE/${file}`;
+  const row = (o) => ({ description: "APPLE INC", type: "Purchase", date: "2025-02-03", amount: "$1,001-$15,000", sourceUrl: url("a 278T (1).pdf"), recordId: "r1", verificationState: "checked", instrumentType: "common_stock", resolvedTicker: null, ...o });
+  const data = { officials: [{ name: "Trump, Donald J.", title: "President", agency: "EOP", party: "R", transactions: [
+    row({}), row({ recordId: "r2" }), row({ verificationState: "disputed" }), row({ instrumentType: "municipal_bond" }), row({ sourceKind: "annual-278e", sourceUrl: url("annual.pdf"), resolvedTicker: "MSFT" })
+  ] }] };
+  const symbols = { rows: { r1: { tier: "T1", resolvedTicker: "AAPL" }, r2: { tier: "T2", resolvedTicker: "GUESS" } } };
+  const { trades, people } = executiveTrades(data, symbols, new Map([[url("a 278T (1).pdf"), "2025-08-01"], [url("annual.pdf"), "2026-07-01"]]));
+  assert.deepEqual(trades.map((t) => [t.member, t.chamber, t.ticker]).sort(), [["Donald Trump", "Executive", "AAPL"], ["Donald Trump", "Executive", "MSFT"]]);
+  assert.deepEqual(people, { "Donald Trump": { title: "President", agency: "EOP" } });
+  const late = Object.fromEntries(enrich(trades).map((t) => [t.ticker, t.late]));
+  assert.deepEqual(late, { AAPL: true, MSFT: false });
+  assert.equal(filingUrl(trades.find((t) => t.ticker === "AAPL").filing), url("a%20278T%20(1).pdf"));
+  assert.equal(encodeFiling("https://extapps2.oge.gov/elsewhere.pdf"), "");
+  assert.equal(personName("Kennedy, Robert F"), "Robert F. Kennedy Jr.");
+});
+

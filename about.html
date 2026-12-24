@@ -45,24 +45,34 @@
 
   <main id="main" class="container page prose" tabindex="-1">
     <h1 class="page-title">About the data</h1>
-    <p class="prose__lead">Since 2012, the STOCK Act has required members of Congress to disclose their stock trades within 45 days. The filings are public, but they're spread across two government sites, thousands of documents, and some handwritten pages. This site puts them in one place and links every trade back to its official filing.</p>
+    <p class="prose__lead">The STOCK Act requires members of Congress, the president, the cabinet and other senior officials to disclose their stock trades within 45 days. The filings are public, but they're spread across three government sites, thousands of documents, and some handwritten pages. This site puts them in one place and links every trade back to its official filing.</p>
 
     <h2 id="coverage">What's covered</h2>
     <p>Trades that can be matched to a stock, fund or coin symbol. Bonds, private companies and annuities are left out.</p>
     <div class="card table-wrap"><table class="data prose__table">
-      <thead><tr><th scope="col">Filed</th><th scope="col">Senate</th><th scope="col">House</th></tr></thead>
+      <thead><tr><th scope="col">Filed</th><th scope="col">Senate</th><th scope="col">House</th><th scope="col">Executive branch</th></tr></thead>
       <tbody>
-        <tr><td>2012 to 2013</td><td>None</td><td>Very few</td></tr>
-        <tr><td>2014 to 2019</td><td>Electronic filings</td><td>Roughly half of all trades</td></tr>
-        <tr><td>2020 to early 2022</td><td>Electronic filings</td><td>Most trades</td></tr>
-        <tr><td>Since April 2022</td><td>Most trades, including some scanned from paper</td><td>Most trades, including some scanned from paper</td></tr>
+        <tr><td>2012 to 2013</td><td>None</td><td>Very few</td><td>None</td></tr>
+        <tr><td>2014 to 2019</td><td>Electronic filings</td><td>Roughly half of all trades</td><td>None</td></tr>
+        <tr><td>2020 to early 2022</td><td>Electronic filings</td><td>Most trades</td><td>None</td></tr>
+        <tr><td>Since April 2022</td><td>Most trades, including some scanned from paper</td><td>Most trades, including some scanned from paper</td><td>President, cabinet and senior officials whose reports can be downloaded, mostly since 2025</td></tr>
       </tbody>
     </table></div>
+    <p>New House and Senate filings are also read straight from the official sites. That fills gaps in the main source and keeps the site going if that source stops working. Filings scanned from paper can't be read this way.</p>
     <p>Because coverage improves over time, don't read a jump in the chart as a jump in trading.</p>
+
+    <h2 id="executive">Executive branch</h2>
+    <p>These reports go to the Office of Government Ethics, mostly as scanned PDFs. <a href="https://open-cabinet.org" target="_blank" rel="noopener noreferrer">Open Cabinet</a>, a free public project, reads them with AI and checks each row a second way. We use only rows that passed, and only when the company name matches exactly one stock symbol, so some trades are missing.</p>
+    <ul>
+      <li>Many other officials' reports are released only by written request, so they aren't here.</li>
+      <li>President Trump accounts for most of the executive trades. His 2025 trades come mainly from one yearly report published in July 2026.</li>
+      <li>Trades found only in a yearly report aren't marked late, because funds and some other kinds never had to be reported sooner. You can still see how long they took.</li>
+      <li>The top 5 buy signals use Congress only.</li>
+    </ul>
 
     <h2 id="definitions">What the numbers mean</h2>
     <dl>
-      <dt>Amount</dt><dd>Members report a range, not a figure. We use the midpoint, so $1,001 to $15,000 counts as about $8,000. Every dollar total on this site is an estimate.</dd>
+      <dt>Amount</dt><dd>People report a range, not a figure. We use the midpoint, so $1,001 to $15,000 counts as about $8,000. Every dollar total on this site is an estimate.</dd>
       <dt>Disclosed late</dt><dd>Disclosed more than 45 days after the trade. 45 days is the STOCK Act's limit. House filing dates before April 2022 come from the House Clerk's own index.</dd>
       <dt>Committee overlap</dt><dd>The company's industry falls in an area overseen by one of the member's current committees. It's an automatic match on trades from the last two years. It's a lead worth checking, not evidence of wrongdoing.</dd>
       <dt>Top buy signals</dt><dd>The five stocks members are buying most, minus selling, with very active traders counting for less. <a href="#signals">How it works</a></dd>
@@ -71,8 +81,8 @@
       <dt>New</dt><dd>Added since your last visit. That date is kept only in your browser.</dd>
     </dl>
 
-    <h2 id="performance">How members are ranked</h2>
-    <p>Each member is ranked by their typical (median) buy against the S&amp;P 500. To be ranked they need at least 10 buys we can price, spread over 5 or more stocks. We use the median because one early NVIDIA purchase would otherwise outweigh hundreds of ordinary trades.</p>
+    <h2 id="performance">How people are ranked</h2>
+    <p>Each person is ranked by their typical (median) buy against the S&amp;P 500. To be ranked they need at least 10 buys we can price, spread over 5 or more stocks. We use the median because one early NVIDIA purchase would otherwise outweigh hundreds of ordinary trades.</p>
     <p>Keep in mind:</p>
     <ul>
       <li>It measures stock picks, not wealth. Every buy counts the same, whatever its size, and later sales are ignored.</li>
@@ -104,14 +114,15 @@
 
     <h2 id="limits">What this can't tell you</h2>
     <ul>
-      <li>Whether the member made the decision. Many trades are made by a spouse, a dependent child or an adviser.</li>
+      <li>Whether the person made the decision. Many trades are made by a spouse, a dependent child or an adviser.</li>
       <li>Whether a trade used inside information. Nothing here shows that.</li>
       <li>What someone owns today. These are trades, not holdings.</li>
     </ul>
 
     <h2 id="sources">Sources</h2>
     <ul>
-      <li><a href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener noreferrer">House</a> and <a href="https://efdsearch.senate.gov/search/" target="_blank" rel="noopener noreferrer">Senate</a> filings, which every trade links to</li>
+      <li><a href="https://disclosures-clerk.house.gov/FinancialDisclosure" target="_blank" rel="noopener noreferrer">House</a> and <a href="https://efdsearch.senate.gov/search/" target="_blank" rel="noopener noreferrer">Senate</a> filings</li>
+      <li><a href="https://www.oge.gov/web/oge.nsf/Officials%20Individual%20Disclosures%20Search%20Collection?OpenForm" target="_blank" rel="noopener noreferrer">Office of Government Ethics</a> filings, read by <a href="https://github.com/tbrown034/open-cabinet" target="_blank" rel="noopener noreferrer">Open Cabinet</a> (MIT license)</li>
       <li><a href="https://www.capitoltrades.com/" target="_blank" rel="noopener noreferrer">Capitol Trades</a>, for recent filings and ones scanned from paper</li>
       <li><a href="https://github.com/LuxAlgo/market-trackers-data" target="_blank" rel="noopener noreferrer">LuxAlgo market-trackers-data</a> and public copies of House Stock Watcher, for older filings</li>
       <li><a href="https://github.com/unitedstates/congress-legislators" target="_blank" rel="noopener noreferrer">congress-legislators</a>, for parties and committees</li>

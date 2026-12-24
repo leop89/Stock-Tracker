@@ -135,6 +135,14 @@ export function dropRefiled(trades, memberKey) {
   });
 }
 
+/** Recent trades that an older filing already disclosed (a late amendment, usually), minus those. */
+export function dropDisclosedBefore(recent, archive, memberKey) {
+  const key = (t) => [memberKey(t), t.ticker, t.option, t.date, t.side, Math.round(t.amount)].join("|");
+  const members = new Set(recent.map(memberKey)), before = new Set();
+  for (const t of archive) if (members.has(memberKey(t))) before.add(key(t));
+  return recent.filter((t) => !before.has(key(t)));
+}
+
 /**
  * Stamp each trade with when this site first saw it: carried over from the previous run,
  * or `now` for trades that weren't there. Without a previous run nothing is "new".

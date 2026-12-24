@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ym1gnscxeDq1GWMkFGMwHdx53/Ka9EMk3zxE9zX9KzQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Congressional Stock Tracker</title>
-  <meta name="description" content="Stock trades by members of Congress since 2012: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.">
+  <meta name="description" content="Stock trades by Congress, the president and the cabinet: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.">
   <link rel="canonical" href="https://leop89.github.io/Stock-Tracker/">
   <meta name="theme-color" content="#0e1124" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#eef1ff" media="(prefers-color-scheme: light)">
@@ -13,13 +13,13 @@
   <meta property="og:url" content="https://leop89.github.io/Stock-Tracker/">
   <meta property="og:site_name" content="Congressional Stock Tracker">
   <meta property="og:title" content="Congressional Stock Tracker">
-  <meta property="og:description" content="Stock trades by members of Congress since 2012: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.">
+  <meta property="og:description" content="Stock trades by Congress, the president and the cabinet: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.">
   <meta property="og:image" content="https://leop89.github.io/Stock-Tracker/assets/social.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Congressional Stock Tracker: see what Congress is trading">
+  <meta property="og:image:alt" content="Congressional Stock Tracker: see what Washington is trading">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="alternate" type="application/atom+xml" title="New congressional stock trades" href="feeds/all.xml">
+  <link rel="alternate" type="application/atom+xml" title="New stock trades by politicians" href="feeds/all.xml">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -81,6 +81,7 @@
   <link rel="modulepreload" href="js/ui/views/drawer.js">
   <link rel="preload" href="data/trades.json" as="fetch" crossorigin>
   <link rel="preload" href="data/archive.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/executive.json" as="fetch" crossorigin>
   <link rel="preload" href="data/roster.json" as="fetch" crossorigin>
 </head>
 <body>
@@ -101,9 +102,9 @@
       </button>
       <div class="header-spacer"></div>
       <label class="search" for="searchInput">
-        <span class="sr-only">Search tickers, members or companies</span>
+        <span class="sr-only">Search tickers, people or companies</span>
         <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
-        <input id="searchInput" type="search" placeholder="Search ticker, member or company" autocomplete="off" spellcheck="false">
+        <input id="searchInput" type="search" placeholder="Search ticker, person or company" autocomplete="off" spellcheck="false">
         <span class="kbd" aria-hidden="true">/</span>
         <button type="button" class="search__clear" data-action="clear-search" aria-label="Clear search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -131,7 +132,7 @@
       <div class="tabs-meta" id="tabsMeta" aria-live="polite"></div>
     </div>
 
-    <h1 id="altTitle" class="sr-only" hidden>Congressional stock trades</h1>
+    <h1 id="altTitle" class="sr-only" hidden>Stock trades by politicians</h1>
     <section id="hero" aria-label="Overview"></section>
 
     <div id="notice" aria-live="polite"></div>
@@ -152,11 +153,11 @@
       <div class="footer__grid">
         <div>
           <h2>Data</h2>
-          <p>Official House and Senate filings since 2012, updated daily. Some older filings are missing, mostly House ones before 2020. <a href="about.html#coverage">What's covered</a></p>
+          <p>Official filings by Congress since 2012 and the executive branch, mostly since 2025, updated daily. Some older filings are missing, mostly House ones before 2020. <a href="about.html#coverage">What's covered</a></p>
         </div>
         <div>
           <h2>Method</h2>
-          <p>Amounts are midpoints of the ranges members disclose. <strong>Late</strong> means more than 45 days after the trade. <strong>Committee overlap</strong> is a lead, not evidence of wrongdoing. <a href="about.html#definitions">Definitions</a></p>
+          <p>Amounts are midpoints of the ranges people disclose. <strong>Late</strong> means more than 45 days after the trade. <strong>Committee overlap</strong> is a lead, not evidence of wrongdoing. <a href="about.html#definitions">Definitions</a></p>
         </div>
         <div>
           <h2>Disclaimer</h2>

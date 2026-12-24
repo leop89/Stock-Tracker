@@ -7,7 +7,7 @@ import { AREA_LABELS } from "../data/areas.js";
 export const DEFAULT_FILTERS = Object.freeze({
   q: "",
   ticker: "",
-  chamber: "all",   // all | house | senate
+  chamber: "all",   // all | house | senate | executive
   party: "all",     // all | D | R | I
   range: "all",     // all | 30d | 90d | 1y | ytd | custom
   from: "",
@@ -55,7 +55,7 @@ export function applyFilters(rows, filters, { anchor = "", watchlist = new Set()
   const { party, ticker, watch, late, overlap, state, industry, committee } = filters;
   const size = +filters.size;
   const sits = new Map(); // committee lists are shared by all of a member's rows
-  const chamber = { house: "House", senate: "Senate" }[filters.chamber];
+  const chamber = { house: "House", senate: "Senate", executive: "Executive" }[filters.chamber];
   const q = filters.q.trim().toLowerCase();
   const seen = new Map(); // names and companies repeat, so test each distinct string once
   const has = (text) => { let hit = seen.get(text); if (hit === undefined) seen.set(text, (hit = text.toLowerCase().includes(q))); return hit; };
@@ -133,7 +133,7 @@ export function decodeState(hash) {
     ...DEFAULT_FILTERS,
     q: (p.get("q") || "").slice(0, 80),
     ticker: cleanTicker(p.get("ticker")),
-    chamber: pick("chamber", ["all", "house", "senate"], "all"),
+    chamber: pick("chamber", ["all", "house", "senate", "executive"], "all"),
     party: pick("party", ["all", "D", "R", "I"], "all"),
     range: pick("range", ["all", "30d", "90d", "1y", "3y", "ytd", "custom"], "all"),
     from: ISO.test(p.get("from") || "") ? p.get("from") : "",

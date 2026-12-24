@@ -1,7 +1,7 @@
 {
   "name": "Congressional Stock Tracker",
   "short_name": "Stock Tracker",
-  "description": "Stock trades by members of Congress since 2012: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.",
+  "description": "Stock trades by Congress, the president and the cabinet: who bought what, how late they disclosed it, and whether they beat the market. Every trade links to its official filing.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

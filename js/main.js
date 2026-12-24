@@ -66,6 +66,7 @@ const savedTheme = (() => { try { return localStorage.getItem(STORAGE.theme) || 
 const data = {
   rows: [],            // enriched Row[]
   index: null,         // roster index
+  officials: {},       // executive branch: {name: {title, agency, former}}
   prices: null,        // {TICKER: {t, c}} once loaded
   signals: null,       // today's top buy signals and their track record
   history: null,       // {TICKER: {t, c, m0, m}}, loaded when the What if tab first opens
@@ -198,6 +199,13 @@ const selectCommittees = memoize((rowsVersion) => {
 const committeeName = (id) => selectCommittees(store.get().rowsVersion).get(id) ?? "Committee";
 const selectMap = memoize((rows, metric) => marketMap(rows, metric));
 const selectExplore = memoize((rows) => ({ states: byState(rows), industries: byIndustry(rows), slow: slowest(rows), dems: partyFavorites(rows, "D"), reps: partyFavorites(rows, "R") }));
+/** "Secretary, Department of the Interior", or "" for members of Congress. */
+function officialTitle(name) {
+  const o = data.officials[name];
+  if (!o) return "";
+  const title = /^(Secretary|Deputy Secretary|Administrator|Commissioner|Chairman|Director)$/.test(o.title) ? `${o.title}, ${o.agency}` : o.title;
+  return o.former ? `Former ${title}` : title;
+}
 const selectNames = memoize((rowsVersion) => [...new Set(data.rows.map((r) => r.member))].sort());
 /** The two biggest traders of each party, paired off. */
 const selectIdeas = memoize((rowsVersion) => {
@@ -213,7 +221,7 @@ const makeHalf = () => memoize((rows, name, rowsVersion, priceStatus) => {
   const mine = rows.filter((r) => r.member === name);
   const edges = mine.filter((r) => r.side === 1).map(perfFor);
   const priced = edges.filter(Boolean).map((p) => p.edge);
-  return { name, party: all.party, chamber: all.chamber, state: stateName(all.state), rows: mine, s: summarize(mine), edge: edges.includes(undefined) ? undefined : priced.length ? median(priced) : null };
+  return { name, party: all.party, chamber: all.chamber, state: stateName(all.state), title: officialTitle(name), rows: mine, s: summarize(mine), edge: edges.includes(undefined) ? undefined : priced.length ? median(priced) : null };
 });
 const selectHalf = makeHalf(), selectHalfB = makeHalf();
 /** Both sides of the Compare tab; cmp is null until two members are picked. */
@@ -299,7 +307,7 @@ function renderTabs(s, rows) {
     row.scrollLeft = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2;
   }
   const sum = s.loading ? null : selectSummary(rows);
-  patch($("tabsMeta"), !sum ? "" : s.tab === "overview" ? (sum.count ? html`${fmtDate(sum.first)} – ${fmtDate(sum.last)}` : "") : html`<strong>${fmtInt(sum.count)}</strong> trades · <strong>${fmtInt(sum.members)}</strong> members · <strong>${fmtMoney(sum.volume)}</strong> est. volume`);
+  patch($("tabsMeta"), !sum ? "" : s.tab === "overview" ? (sum.count ? html`${fmtDate(sum.first)} – ${fmtDate(sum.last)}` : "") : html`<strong>${fmtInt(sum.count)}</strong> trades · <strong>${fmtInt(sum.members)}</strong> people · <strong>${fmtMoney(sum.volume)}</strong> est. volume`);
 }
 
 function chartWidth() {
@@ -394,9 +402,10 @@ function renderStockPage(s, panel) {
 
 function renderMember(s, panel) {
   const rows = sortRows(data.rows.filter((r) => r.member === s.member), { key: "date", dir: -1 });
-  const leg = data.index?.find(s.member, rows[0]?.chamber) ?? null;
+  const congress = rows.find((r) => r.chamber !== "Executive");
+  const leg = rows.length && !congress ? null : data.index?.find(s.member, congress?.chamber) ?? null;
   patch(panel, renderProfile({
-    name: s.member, rows, summary: summarize(rows), leg,
+    name: s.member, title: officialTitle(s.member), rows, summary: summarize(rows), leg,
     committees: data.index?.committees(leg) ?? [], hasCommittees: s.hasCommittees, isFollowed: following.has(s.member),
     years: memberYears(rows), topTickers: memberTopTickers(rows, 6), perfFor,
     perfSummary: profilePerfSummary(rows.filter((r) => r.side === 1).map(perfFor))
@@ -485,10 +494,11 @@ async function load({ fresh = false, demo = false } = {}) {
   const prices = demo ? Promise.reject(new Error("demo")) : loadPrices({ fresh });
   prices.catch(() => {}); // handled below, after the trades have rendered
   try {
-    const { trades, roster, source } = demo
-      ? { trades: getDemoTrades(), roster: getDemoRoster(), source: { kind: "demo", label: "Sample data", detail: "Fictional members and trades", asOf: null } }
+    const { trades, roster, officials, source } = demo
+      ? { trades: getDemoTrades(), roster: getDemoRoster(), officials: {}, source: { kind: "demo", label: "Sample data", detail: "Fictional members and trades", asOf: null } }
       : await loadData({ fresh });
     if (load.run !== run) return;
+    data.officials = officials;
     data.index = roster ? createRosterIndex(roster) : null;
     data.rows = enrich(trades, { index: data.index });
     data.anchor = latestDate(data.rows);
@@ -544,7 +554,7 @@ const hover = setupHoverCard({
       <div class="hovercard__spark">${recent === undefined ? html`<span class="skel" style="width:100%;height:40px"></span>` : recent ? sparkline(recent.closes) : ""}</div>
       <dl>
         <dt>Trades in view</dt><dd>${fmtInt(st.filings)}</dd>
-        <dt>Members</dt><dd>${fmtInt(st.memberCount)}</dd>
+        <dt>People</dt><dd>${fmtInt(st.memberCount)}</dd>
         <dt>Buys / sells</dt><dd><span class="is-pos">${st.buys}</span> / <span class="is-neg">${st.sells}</span></dd>
         <dt>Est. volume</dt><dd>${fmtMoney(st.volume)}</dd>
         <dt>Last trade</dt><dd>${fmtDate(st.last)}</dd>
@@ -604,7 +614,7 @@ function exportView() {
     saveTable(mapTable(selectMap(rows, s.mapMetric)));
   } else if (s.tab === "compare") {
     const { a, b, cmp } = selectPair(s, rows);
-    if (!cmp) { toast("Pick two members to compare first", "alert"); return; }
+    if (!cmp) { toast("Pick two people to compare first", "alert"); return; }
     saveTable(compareTable(a, b, cmp));
   } else {
     downloadCSV("congress-top-tickers.csv", ["Rank", "Ticker", "Asset", "Members", "Buys", "Sells", "Buy volume", "Sell volume", "Net flow", "Last trade"],
@@ -632,7 +642,7 @@ const watchlistFeeds = () => {
   const has = selectFeedTickers(store.get().rowsVersion);
   return [
     ...[...following].map((m) => ({ title: `${m}: stock trades`, url: SITE_URL + memberFeed(m) })),
-    ...[...watchlist].filter((t) => has.has(t)).map((t) => ({ title: `${t}: trades by members of Congress`, url: SITE_URL + tickerFeed(t) }))
+    ...[...watchlist].filter((t) => has.has(t)).map((t) => ({ title: `${t}: disclosed trades`, url: SITE_URL + tickerFeed(t) }))
   ];
 };
 
@@ -653,7 +663,7 @@ function zoomToMonth(d) {
 const savedViews = () => prefs.get(STORAGE.views, []).filter((v) => typeof v?.name === "string" && typeof v?.hash === "string");
 function viewName(s) {
   const f = s.filters;
-  const parts = [s.member || s.stock, s.tab === "compare" && s.compare.a && s.compare.b ? `${s.compare.a} vs ${s.compare.b}` : "", s.tab === "whatif" && s.whatif.who ? `Copying ${s.whatif.who}` : "", f.q && `“${f.q}”`, f.ticker, { house: "House", senate: "Senate" }[f.chamber], { D: "Democrats", R: "Republicans", I: "Independents" }[f.party],
+  const parts = [s.member || s.stock, s.tab === "compare" && s.compare.a && s.compare.b ? `${s.compare.a} vs ${s.compare.b}` : "", s.tab === "whatif" && s.whatif.who ? `Copying ${s.whatif.who}` : "", f.q && `“${f.q}”`, f.ticker, { house: "House", senate: "Senate", executive: "Executive" }[f.chamber], { D: "Democrats", R: "Republicans", I: "Independents" }[f.party],
     f.state && stateName(f.state), f.industry && areaLabel(f.industry), f.committee && committeeName(f.committee), f.size !== "0" && `$${fmtInt(+f.size)}+`, f.watch && "Watchlist", f.late && "Late", f.overlap && "Overlap", f.range !== "all" && rangeLabel(f, data.anchor)].filter(Boolean);
   return parts.join(", ") || { latest: "Latest", trades: "Trades", explore: "Explore", performance: "Performance", compare: "Compare", whatif: "What if" }[s.tab] || "";
 }
@@ -666,7 +676,7 @@ function memberFrom(text, names) {
   if (!typed) return "";
   const hits = names.filter((n) => n.toLowerCase().includes(typed));
   const name = names.find((n) => n.toLowerCase() === typed) ?? (hits.length === 1 ? hits[0] : null);
-  if (name === null) toast(hits.length ? `${hits.length} members match "${text}". Pick one from the list.` : `No member called "${text}"`, "alert");
+  if (name === null) toast(hits.length ? `${hits.length} people match "${text}". Pick one from the list.` : `No one called "${text}"`, "alert");
   return name;
 }
 

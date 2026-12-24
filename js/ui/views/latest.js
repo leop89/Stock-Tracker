@@ -52,5 +52,5 @@ export function alertsMenu({ feeds, canExport }) {
     ${canExport ? html`<div class="menu__sep"></div>
       <button type="button" role="menuitem" class="menu__item" data-action="download-opml">${icon("download", { size: 15 })}<span class="menu__text">My whole watchlist</span><span class="menu__hint">File</span></button>
       <p class="menu__note">Import this file into your reader to follow everything you've starred.</p>`
-      : html`<p class="menu__note">Star members or tickers to get feeds for just those.</p>`}`;
+      : html`<p class="menu__note">Star people or tickers to get feeds for just those.</p>`}`;
 }

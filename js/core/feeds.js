@@ -85,13 +85,13 @@ ${entries.join("\n")}
 
 /** Every feed file as Map(path → xml). */
 export function buildFeeds(rows, site) {
-  const out = new Map([[ALL_FEED, atomFeed({ title: "New congressional stock trades", path: ALL_FEED, site, groups: groupDisclosures(rows, 50) })]]);
+  const out = new Map([[ALL_FEED, atomFeed({ title: "New stock trades by politicians", path: ALL_FEED, site, groups: groupDisclosures(rows, 50) })]]);
   const members = new Map(), tickers = new Map();
   const wanted = feedTickers(rows);
   const push = (map, k, t) => { if (!map.has(k)) map.set(k, []); map.get(k).push(t); };
   for (const t of rows) { push(members, t.member, t); if (wanted.has(t.ticker)) push(tickers, t.ticker, t); }
   for (const [name, list] of members) { const path = memberFeed(name); out.set(path, atomFeed({ title: `${name}: stock trades`, path, site, groups: groupDisclosures(list, 20) })); }
-  for (const [t, list] of tickers) { const path = tickerFeed(t); out.set(path, atomFeed({ title: `${t}: trades by members of Congress`, path, site, groups: groupDisclosures(list, 20) })); }
+  for (const [t, list] of tickers) { const path = tickerFeed(t); out.set(path, atomFeed({ title: `${t}: disclosed trades`, path, site, groups: groupDisclosures(list, 20) })); }
   return out;
 }
 

@@ -16,14 +16,15 @@ import { fileURLToPath } from "node:url";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
 import { compactRoster, createRosterIndex } from "../js/data/roster.js";
 import { parseYahooChart, thinHistory, copyHistory, copyDate, isImplausible, yahooSymbol } from "../js/data/prices.js";
-import { packTrades, unpackTrades, stampAdded, dropRefiled, PACK_FORMAT } from "../js/data/archive.js";
+import { packTrades, unpackTrades, stampAdded, dropRefiled, dropDisclosedBefore, PACK_FORMAT } from "../js/data/archive.js";
 import { SITE_URL, UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
-import { encodeFiling } from "../js/data/filings.js";
 import { enrich } from "../js/core/analytics.js";
 import { buildSignals, firstListed, recordList, liveRecord } from "../js/core/signals.js";
 import { buildFeeds } from "../js/core/feeds.js";
 import { buildArchive } from "./build-archive.mjs";
+import { officialSource } from "./official.mjs";
+import { REPO, FILES, officialFile, executiveTrades } from "./executive.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
@@ -33,6 +34,7 @@ const CONFIG = {
   tradePagesMax: 400,        // × 100 rows; stops early once past ARCHIVE_CUTOFF
   minTradesToPublish: 50,    // refuse to overwrite a good snapshot with a near-empty one
   requestGapMs: 300,
+  officialPerRun: 400,       // filings read directly in one run
   priceConcurrency: 4,
   priceActiveDays: 400,      // tickers traded this recently are repriced daily
   priceStaleDays: 7,         // the rest are repriced about weekly
@@ -40,7 +42,7 @@ const CONFIG = {
   priceRetryMissingDays: 30  // delisted symbols are only retried monthly
 };
 
-const UA = "Mozilla/5.0 (compatible; congressional-stock-tracker/2.0; +https://github.com/leop89/Stock-Tracker)";
+const UA = "Mozilla/5.0 (compatible; congressional-stock-tracker/4.0; +https://github.com/leop89/Stock-Tracker)";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 
@@ -74,8 +76,11 @@ async function readJSON(path) {
   try { return JSON.parse(await readFile(path, "utf8")); } catch { return null; }
 }
 
-/* ---------- Trades ---------- */
-async function buildTrades() {
+/* ---------- Trades ----------
+   Main source: Capitol Trades. Filings it lacks are read from the House and Senate directly
+   (scripts/official.mjs), which also keeps the site going when it is down.
+   data/official.json: { checked: { filing: trades found, or -1 if scanned }, ...packed trades } */
+async function mainSource() {
   const raw = [];
   const stopBefore = addDays(ARCHIVE_CUTOFF, -10);
   let reachedCutoff = false;
@@ -89,22 +94,131 @@ async function buildTrades() {
     if (!rows.length || (total && page >= total)) { reachedCutoff = true; break; }
     await sleep(CONFIG.requestGapMs);
   }
-  const rows = dropRefiled(normalizeCapitolTrades(raw), (t) => t.member).filter((t) => (t.filed || t.date) >= ARCHIVE_CUTOFF && (!t.filed || t.date <= t.filed));
+  const rows = normalizeCapitolTrades(raw).filter((t) => (t.filed || t.date) >= ARCHIVE_CUTOFF && (!t.filed || t.date <= t.filed));
   if (rows.length < CONFIG.minTradesToPublish) throw new Error(`only ${rows.length} usable trades`);
   if (!reachedCutoff) throw new Error("ran out of pages before the archive cutoff");
-  const prev = await readJSON(join(DATA, "trades.json"));
-  if (prev?.cutoff === ARCHIVE_CUTOFF && rows.length < prev.count * 0.8) throw new Error(`${rows.length} trades, down from ${prev.count}`);
-  const now = new Date().toISOString();
-  stampAdded(rows, unpackTrades(prev), now);
   const kinds = {};
   for (const r of raw) { const k = r.asset?.assetType ?? "unlabelled"; kinds[k] = (kinds[k] ?? 0) + 1; }
   log(`  asset types: ${JSON.stringify(kinds)}`);
-  const linked = rows.filter((t) => t.filing).length;
-  log(`trades: ${linked} of ${rows.length} link to a filing, ${rows.filter((t) => t.added === now).length} new since the last run`);
-  if (linked < rows.length) log("  unrecognized filing links:", JSON.stringify([...new Set(raw.filter((r) => !encodeFiling(r.filingURL)).map((r) => r.filingURL))].slice(0, 5)));
-  await writeJSON(join(DATA, "trades.json"), { generatedAt: now, source: "capitoltrades.com", cutoff: ARCHIVE_CUTOFF, count: rows.length, ...packTrades(rows) });
   return rows;
 }
+
+const tradeKey = (t) => [t.ticker, t.date, t.side, t.amount].join("|");
+
+/** Read filings `have` lacks. Returns every trade from filings read this way, now or before. */
+async function officialTrades(have, { trusted }) {
+  const path = join(DATA, "official.json");
+  const saved = (await readJSON(path)) ?? { checked: {} };
+  const source = officialSource({ userAgent: UA, roster: await readJSON(join(DATA, "roster.json")) });
+  const byFiling = Map.groupBy(have, (t) => t.filing);
+  const results = await Promise.allSettled([source.listHouse(ARCHIVE_CUTOFF), source.listSenate(ARCHIVE_CUTOFF)]);
+  const [house, senate] = results.map((r) => r.value ?? []);
+  const problems = results.filter((r) => r.status === "rejected").map((r) => r.reason.message);
+  if (problems.length === 2) throw new Error(problems.join("; "));
+
+  // Before trusting the readers, reread a few filings the main source also has.
+  if (trusted) {
+    let same = 0, all = 0;
+    for (const list of [house, senate]) {
+      const sample = list.filter((f) => !f.scanned && byFiling.has(f.code)).sort((a, b) => (a.filed < b.filed ? 1 : -1)).slice(0, 4);
+      for (const f of sample) {
+        const mine = ((await source.read(f)) ?? []).map(tradeKey);
+        for (const t of byFiling.get(f.code)) { const i = mine.indexOf(tradeKey(t)); all++; if (i !== -1) { same++; mine.splice(i, 1); } }
+      }
+    }
+    log(`  official readers agree on ${same} of ${all} trades`);
+    if (all >= 10 && same / all < 0.7) throw new Error(`the official filings no longer read correctly (${same} of ${all} trades match)`);
+  }
+
+  const checked = saved.checked;
+  let trades = unpackTrades(saved);
+  const missing = [...house, ...senate].filter((f) => !byFiling.has(f.code) && checked[f.code] === undefined).sort((a, b) => (a.filed < b.filed ? 1 : -1));
+  let failed = 0, added = 0;
+  for (const f of missing.slice(0, CONFIG.officialPerRun)) {
+    if (f.scanned) { checked[f.code] = -1; continue; }
+    try {
+      const found = await source.read(f);
+      checked[f.code] = found ? found.length : -1;
+      if (found?.length) { trades.push(...found); added += found.length; log(`  added ${f.member} ${f.filed}: ${found.length} trades (${f.code})`); }
+    } catch (err) { failed++; log(`  ${f.code}: ${err.message}`); if (failed >= 5) break; }
+  }
+  if (problems.length || failed) log(`  official filings: ${problems.join("; ")} ${failed} unreadable this time`);
+  await writeJSON(path, { checked, ...packTrades(trades) });
+  log(`official filings: ${house.length} House and ${senate.length} Senate since ${ARCHIVE_CUTOFF}, ${missing.length} not in the main source, ${added} trades added`);
+  return trades;
+}
+
+/** Use the name and sector the site already has for a stock, so one company isn't spelled two ways. */
+function borrowNames(rows, known) {
+  const best = new Map();
+  for (const t of known) if (t.company && !best.has(t.ticker)) best.set(t.ticker, t);
+  for (const t of rows) { const k = best.get(t.ticker); if (k) { t.company = k.company; t.sector ||= k.sector; } }
+}
+
+async function buildTrades() {
+  const prev = await readJSON(join(DATA, "trades.json"));
+  const before = unpackTrades(prev), archive = unpackTrades(await readJSON(join(DATA, "archive.json")));
+  const index = createRosterIndex(await readJSON(join(DATA, "roster.json")));
+  const memberKey = (t) => index.find(t.member, t.chamber)?.b ?? t.member;
+  let main, mainError = null;
+  try { main = await mainSource(); } catch (err) { mainError = err; main = before; log(`main source FAILED: ${err.message}`); }
+
+  let extra = [];
+  try { extra = await officialTrades(main, { trusted: !mainError }); status.official = { ok: true, trades: extra.length }; }
+  catch (err) {
+    status.official = { ok: false, error: err.message };
+    if (mainError) throw new Error(`${mainError.message}; backup: ${err.message}`);
+    extra = unpackTrades(await readJSON(join(DATA, "official.json"))); // what earlier runs found still stands
+  }
+  if (mainError) status.capitol = { ok: false, error: mainError.message };
+
+  const covered = new Set(main.map((t) => t.filing));
+  extra = extra.filter((t) => !covered.has(t.filing));
+  borrowNames(extra, main.concat(archive));
+  const combined = dropRefiled(main.concat(extra), memberKey);
+  const rows = dropDisclosedBefore(combined, archive, memberKey);
+  log(`trades: ${main.length} from the main source, ${extra.length} read from filings, ${combined.length - rows.length} already disclosed in the archive`);
+  if (prev?.cutoff === ARCHIVE_CUTOFF && rows.length < prev.count * 0.8) throw new Error(`${rows.length} trades, down from ${prev.count}`);
+  const now = new Date().toISOString();
+  stampAdded(rows, before, now);
+  log(`trades: ${rows.filter((t) => t.filing).length} of ${rows.length} link to a filing, ${rows.filter((t) => t.added === now).length} new since the last run`);
+  await writeJSON(join(DATA, "trades.json"), { generatedAt: now, source: mainError ? "official filings" : "capitoltrades.com and official filings", ...(mainError ? { backup: true } : {}), cutoff: ARCHIVE_CUTOFF, count: rows.length, ...packTrades(rows) });
+  return rows;
+}
+
+/* ---------- Executive branch ---------- */
+async function buildExecutive() {
+  const path = join(DATA, "executive.json");
+  const prev = await readJSON(path);
+  const load = async (file, etag) => {
+    const res = await fetch(REPO + file, { headers: { "User-Agent": UA, ...(etag ? { "If-None-Match": etag } : {}) }, signal: AbortSignal.timeout(120_000) });
+    if (res.status === 304) return null;
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${file}`);
+    return { json: await res.json(), etag: res.headers.get("etag") ?? "" };
+  };
+  const data = await load(FILES.trades, prev?.format === PACK_FORMAT ? prev.etag : "");
+  if (!data) return { count: prev.rows.length, unchanged: true };
+  const symbols = await load(FILES.symbols);
+  const filedOn = new Map();
+  for (const o of data.json.officials) {
+    const { json } = await load(officialFile(o.slug));
+    o.party = json.party;
+    for (const f of json.sourceFilings ?? []) filedOn.set(f.url, toISODate(f.date));
+  }
+  const { people, trades, skipped } = executiveTrades(data.json, symbols.json, filedOn);
+  borrowNames(trades, unpackTrades(await readJSON(join(DATA, "trades.json"))).concat(unpackTrades(await readJSON(join(DATA, "archive.json")))));
+  if (trades.length < 5000 || (prev && trades.length < prev.rows.length * 0.9)) throw new Error(`only ${trades.length} trades${prev ? `, down from ${prev.rows.length}` : ""}`);
+  stampAdded(trades, unpackTrades(prev), new Date().toISOString());
+  await writeJSON(path, { generatedAt: new Date().toISOString(), source: "Open Cabinet (MIT), from OGE filings", etag: data.etag, people, ...packTrades(trades) });
+  log(`executive: skipped ${JSON.stringify(skipped)}`);
+  return { count: trades.length, people: Object.keys(people).length };
+}
+
+/** Every trade on the site. */
+async function allTrades() {
+  return (await Promise.all(["trades.json", "archive.json", "executive.json"].map((f) => readJSON(join(DATA, f))))).flatMap(unpackTrades);
+}
+const enriched = async () => { const roster = await readJSON(join(DATA, "roster.json")); return enrich(await allTrades(), { index: roster ? createRosterIndex(roster) : null }); };
 
 /* ---------- Archive (built once; --rebuild-archive to redo) ---------- */
 async function ensureArchive() {
@@ -147,7 +261,7 @@ async function buildPrices(trades) {
   // The live record needs the price on the day after each stock joined the top 5.
   const joined = firstListed((await readJSON(join(DATA, "picks.json")))?.lists ?? []);
   for (const t of trades) {
-    if (t.option || !(isBuy(t.type) || isSell(t.type)) || !/^[A-Z][A-Z.\-]*$/.test(t.ticker)) continue; // skip placeholder IDs like 3733Z
+    if (t.option || !(isBuy(t.type) || isSell(t.type)) || !/^[A-Z][A-Z.-]*$/.test(t.ticker)) continue; // skip placeholder IDs like 3733Z
     if (!datesOf.has(t.ticker)) { datesOf.set(t.ticker, new Set()); copyDatesOf.set(t.ticker, new Set()); }
     datesOf.get(t.ticker).add(t.date);
     if (t.filed) copyDatesOf.get(t.ticker).add(copyDate(t.filed));
@@ -209,8 +323,7 @@ async function buildPrices(trades) {
 
 /* ---------- Alert feeds ---------- */
 async function writeFeeds() {
-  const roster = await readJSON(join(DATA, "roster.json"));
-  const rows = enrich([...unpackTrades(await readJSON(join(DATA, "trades.json"))), ...unpackTrades(await readJSON(join(DATA, "archive.json")))], { index: roster ? createRosterIndex(roster) : null });
+  const rows = await enriched();
   const feeds = buildFeeds(rows, SITE_URL);
   let changed = 0;
   for (const [path, text] of feeds) {
@@ -227,8 +340,7 @@ async function writeFeeds() {
 /* ---------- Buy signals ---------- */
 async function writeSignals() {
   const read = (f) => readJSON(join(DATA, f));
-  const roster = await read("roster.json");
-  const rows = enrich([...unpackTrades(await read("trades.json")), ...unpackTrades(await read("archive.json"))], { index: roster ? createRosterIndex(roster) : null });
+  const rows = (await enriched()).filter((t) => t.chamber !== "Executive"); // the list is about Congress
   const today = new Date().toISOString().slice(0, 10);
   const history = (await read("history.json")).tickers, prices = (await read("prices.json")).tickers;
   const signals = buildSignals(rows, { history, prices, today });
@@ -244,59 +356,24 @@ async function writeSignals() {
 const meta = (await readJSON(join(DATA, "meta.json"))) ?? {};
 const status = {};
 
-try {
-  const trades = await buildTrades();
-  status.trades = { ok: true, count: trades.length };
-  log(`trades: ${trades.length}`);
-} catch (err) {
-  status.trades = { ok: false, error: err.message };
-  log(`trades FAILED (keeping previous snapshot): ${err.message}`);
-}
-
-try {
-  const roster = await buildRoster();
-  status.roster = { ok: true, count: roster.legs.length };
-  log(`roster: ${roster.legs.length} legislators`);
-} catch (err) {
-  status.roster = { ok: false, error: err.message };
-  log(`roster FAILED (keeping previous snapshot): ${err.message}`);
-}
-
-try {
-  status.archive = { ok: true, ...(await ensureArchive()) };
-  log(`archive: ${status.archive.count} trades (${status.archive.earlyHouse} early House, ${status.archive.capitolMembers} members from Capitol Trades)`);
-} catch (err) {
-  status.archive = { ok: false, error: err.message };
-  log(`archive FAILED (keeping previous): ${err.message}`);
-}
-
-if (!args.has("--skip-prices")) {
+/** Run one part; if it fails, its previous snapshot stays and the others carry on. */
+async function step(name, run) {
   try {
-    const recent = unpackTrades(await readJSON(join(DATA, "trades.json")));
-    const old = unpackTrades(await readJSON(join(DATA, "archive.json")));
-    status.prices = { ok: true, ...(await buildPrices([...recent, ...old])) };
-    log(`prices: ${status.prices.priced}/${status.prices.tickers} tickers priced, ${status.prices.fetched} fetched now`);
+    status[name] = { ok: true, ...(await run()) };
+    log(`${name}: ${JSON.stringify(status[name])}`);
   } catch (err) {
-    status.prices = { ok: false, error: err.message };
-    log(`prices FAILED: ${err.message}`);
+    status[name] = { ok: false, error: err.message };
+    log(`${name} FAILED (keeping the previous snapshot): ${err.message}`);
   }
 }
 
-try {
-  status.feeds = { ok: true, ...(await writeFeeds()) };
-  log(`feeds: ${status.feeds.changed} of ${status.feeds.count} updated`);
-} catch (err) {
-  status.feeds = { ok: false, error: err.message };
-  log(`feeds FAILED: ${err.message}`);
-}
-
-try {
-  status.signals = { ok: true, ...(await writeSignals()) };
-  log(`signals: ${status.signals.picks}`);
-} catch (err) {
-  status.signals = { ok: false, error: err.message };
-  log(`signals FAILED: ${err.message}`);
-}
+await step("roster", async () => ({ count: (await buildRoster()).legs.length })); // first: trades are matched to it
+await step("archive", ensureArchive);
+await step("trades", async () => ({ count: (await buildTrades()).length }));
+await step("executive", buildExecutive);
+if (!args.has("--skip-prices")) await step("prices", async () => buildPrices(await allTrades()));
+await step("feeds", writeFeeds);
+await step("signals", writeSignals);
 
 await writeJSON(join(DATA, "meta.json"), { ...meta, lastRun: new Date().toISOString(), status });
 // Fail the run (GitHub emails the owner) if anything went wrong, instead of quietly going

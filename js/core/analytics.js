@@ -1,10 +1,11 @@
 // Pure analytics over Trade records. No DOM, no network: everything here is covered
-// by tests/analytics.test.mjs.
+// by tests/core.test.mjs.
 import { RULES } from "../config.js";
 import { isoToMs, addDays, DAY_MS } from "../lib/format.js";
 import { tradeAreas } from "../data/areas.js";
 import { displayName } from "../data/roster.js";
 import { MIN_PRICE } from "../data/prices.js";
+import { isAnnual } from "../data/filings.js";
 
 /**
  * @typedef {import("../data/normalize.js").Trade & {
@@ -37,7 +38,7 @@ export function enrich(trades, { index = null } = {}) {
     const who = `${t.member}|${t.chamber}`;
     let p = people.get(who);
     if (!p) {
-      const leg = index?.find(t.member, t.chamber) ?? null;
+      const leg = t.chamber === "Executive" ? null : index?.find(t.member, t.chamber) ?? null;
       people.set(who, (p = { leg, name: leg ? displayName(leg) : t.member, committees: leg ? index.committees(leg) : none }));
     }
     const what = `${t.ticker}|${t.company}`;
@@ -55,7 +56,7 @@ export function enrich(trades, { index = null } = {}) {
     t.id = id;
     t.member = p.name; // merges name variants across sources
     t.party = p.leg && p.leg.p !== "N/A" ? p.leg.p : t.partyDirect; // the roster beats the source, which mislabels some members
-    t.late = t.delayDays !== null && t.delayDays > RULES.lateFilingDays;
+    t.late = t.delayDays !== null && t.delayDays > RULES.lateFilingDays && !isAnnual(t.filing);
     t.overlap = overlap;
     t.areas = areas;
     t.state = p.leg?.s ?? "";

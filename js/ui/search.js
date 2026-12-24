@@ -4,13 +4,13 @@ import { icon } from "./icons.js";
 import { party, initials } from "./components.js";
 import { plural } from "../lib/format.js";
 
-const KIND = { member: "Members", stock: "Stocks", state: "States", industry: "Industries", recent: "Recent" };
+const KIND = { member: "People", stock: "Stocks", state: "States", industry: "Industries", recent: "Recent" };
 
 function option(x, i) {
   const lead = x.kind === "member" ? html`<span class="suggest__avatar avatar--${x.party.replace("/", "")}">${initials(x.label)}</span>`
     : x.kind === "stock" ? html`<span class="ticker">${x.label}</span>` : html`<span class="suggest__avatar">${icon(x.kind === "state" ? "pin" : "layers", { size: 14 })}</span>`;
   const main = x.kind === "stock" ? x.company || x.label : x.label;
-  const note = x.kind === "member" ? [x.state, plural(x.n, "trade")].filter(Boolean).join(" · ") : x.kind === "stock" ? plural(x.n, "trade") : "Filter";
+  const note = x.kind === "member" ? [x.state || (x.chamber === "Executive" ? "Executive" : ""), plural(x.n, "trade")].filter(Boolean).join(" · ") : x.kind === "stock" ? plural(x.n, "trade") : "Filter";
   return html`<div role="option" id="suggest-${i}" class="suggest__item" data-i="${i}" aria-selected="false">${lead}<span class="suggest__main">${main}</span>${x.kind === "member" ? party(x.party) : ""}<span class="suggest__note">${note}</span></div>`;
 }
 

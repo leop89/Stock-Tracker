@@ -305,7 +305,7 @@ test("Latest, Explore and Compare export what they show", () => visit("#tab=late
   await page.click("#tab-compare");
   await page.click("#moreBtn");
   await page.click('[data-action="export-view"].menu__item');
-  await page.locator(".toast", { hasText: "Pick two members" }).waitFor();
+  await page.locator(".toast", { hasText: "Pick two people" }).waitFor();
   await page.locator('[data-action="compare-pair"]').first().click();
   await page.waitForSelector(".facts");
   const pair = await save();

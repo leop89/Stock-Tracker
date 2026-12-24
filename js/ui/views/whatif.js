@@ -85,13 +85,13 @@ function rankingCard({ ranking, ranked, sort, all, who }) {
     { key: "without", label: "Without it", num: true, title: "The difference if you'd missed their best stock", render: (r) => html`<span class="${signClass(r.without)}">${fmtPts(r.without)}</span>` }
   ];
   const note = ranking.length
-    ? `Copying ${fmtInt(ahead)} of ${plural(ranking.length, "member")} would have beaten the S&P 500${lucky ? `. For ${fmtInt(lucky)} of those, one stock made all the difference` : ""}. Select a name to see their trades.`
-    : `Members need ${RULES.leaderboardMinBuys} or more trades in at least ${RULES.leaderboardMinStocks} stocks.`;
+    ? `Copying ${fmtInt(ahead)} of ${plural(ranking.length, "person", "people")} would have beaten the S&P 500${lucky ? `. For ${fmtInt(lucky)} of those, one stock made all the difference` : ""}. Select a name to see their trades.`
+    : `People need ${RULES.leaderboardMinBuys} or more trades in at least ${RULES.leaderboardMinStocks} stocks.`;
   return html`<section class="card" aria-labelledby="wi-rank">
     <div class="card__head"><div><h3 class="card__title" id="wi-rank">${icon("trophy", { size: 15 })}Who was worth copying?</h3><p class="card__sub">${note}</p></div>${who ? "" : exportBtn}</div>
-    <div class="card__body--flush">${C.table({ columns, rows: all ? ranked : ranked.slice(0, UI.leaderboardRows), sort, sortAction: "sort-copy", caption: "Members ranked by the result of copying them", layout: "compact",
+    <div class="card__body--flush">${C.table({ columns, rows: all ? ranked : ranked.slice(0, UI.leaderboardRows), sort, sortAction: "sort-copy", caption: "People ranked by the result of copying them", layout: "compact",
       emptyState: C.empty({ iconName: "trophy", title: "No one has enough trades to rank", text: "Widen the filters or date range." }) })}</div>
-    ${more(ranked.length, all, "toggle-copy-ranking", "members")}
+    ${more(ranked.length, all, "toggle-copy-ranking", "people")}
   </section>`;
 }
 

@@ -19,7 +19,7 @@ function kpis(s, { rosterReady, loading, parties }) {
       sub: s.volume ? `${Math.round(buyShare * 100)}% buys · ${Math.round((1 - buyShare) * 100)}% sells` : "—",
       meter: s.volume ? [{ share: buyShare, color: "var(--buy)" }, { share: 1 - buyShare, color: "var(--sell)" }] : null
     })}
-    ${C.kpi({ label: "Members", iconName: "users", value: fmtInt(s.members), sub: ["D", "R", "I"].map((k) => [parties.find((p) => p.party === k)?.memberCount, k]).filter(([n]) => n).map(([n, k]) => `${n} ${k}`).join(" · ") })}
+    ${C.kpi({ label: "People", iconName: "users", value: fmtInt(s.members), sub: ["D", "R", "I"].map((k) => [parties.find((p) => p.party === k)?.memberCount, k]).filter(([n]) => n).map(([n, k]) => `${n} ${k}`).join(" · ") })}
     ${C.kpi({
       label: "Disclosed late", iconName: "clock", value: s.lateShare === null ? "—" : fmtPct(s.lateShare, 0).replace("+", ""),
       sub: s.known ? `${fmtInt(s.late)} trades · median ${s.medianDelay} days` : s.count ? "This source has no filing dates" : "No trades",
@@ -40,7 +40,7 @@ function partyCard(parties) {
     <div class="card__head"><div><h2 class="card__title" id="party-title">${icon("users", { size: 15 })}By party</h2><p class="card__sub">Estimated buy and sell volume</p></div></div>
     <div class="card__body">
       ${sorted.length ? html`<div class="hbars">${sorted.map((p) => html`<div class="hbar">
-        <div class="hbar__head">${C.party(p.party)}<span>${PARTY_NAME[p.party]}</span><span class="meta">${plural(p.memberCount, "member")} · ${plural(p.n, "trade")}</span></div>
+        <div class="hbar__head">${C.party(p.party)}<span>${PARTY_NAME[p.party]}</span><span class="meta">${plural(p.memberCount, "person", "people")} · ${plural(p.n, "trade")}</span></div>
         <div class="hbar__track" role="img" aria-label="${PARTY_NAME[p.party]}: ${fmtMoney(p.buy)} bought, ${fmtMoney(p.sell)} sold">
           <span class="b" style="width:${((p.buy / max) * 100).toFixed(2)}%"></span><span class="s" style="width:${((p.sell / max) * 100).toFixed(2)}%"></span>
         </div>
@@ -58,7 +58,7 @@ function topTable(top, { watchlist, sort }) {
     { key: "rank", label: "#", num: true, render: (t) => html`<span class="rank">${t.rank}</span>` },
     { key: "ticker", label: "Ticker", render: (t) => html`<span class="cell-row">${C.star(t.ticker, watchlist.has(t.ticker))}${C.ticker(t.ticker)}</span>` },
     { key: "company", label: "Asset", render: (t) => html`<span class="asset" title="${t.company}">${t.company || "—"}</span>` },
-    { key: "memberCount", label: "Members", num: true, render: (t) => fmtInt(t.memberCount) },
+    { key: "memberCount", label: "People", num: true, render: (t) => fmtInt(t.memberCount) },
     { key: "buys", label: "Buys / Sells", num: true, render: (t) => html`<span class="t-buy">${t.buys}</span> <span class="is-muted">/</span> <span class="t-sell">${t.sells}</span>` },
     { key: "net", label: "Net flow", num: true, title: "Estimated buy volume minus sell volume", render: (t) => html`<span class="${t.net >= 0 ? "is-pos" : "is-neg"}">${t.net >= 0 ? "+" : ""}${fmtMoney(t.net)}</span>` },
     { key: "volume", label: "Est. volume", num: true, render: (t) => html`<span class="volbar"><span class="volbar__track" aria-hidden="true"><span class="b" style="width:${((t.buyVol / max) * 100).toFixed(1)}%"></span><span class="s" style="width:${((t.sellVol / max) * 100).toFixed(1)}%"></span></span>${fmtMoney(t.volume)}</span>` },

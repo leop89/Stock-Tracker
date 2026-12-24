@@ -15,7 +15,7 @@ export function renderStock({ ticker, company, rows, summary, members, quote, ti
   const chart = chartStatus === "loading" ? html`<span class="skel" style="height:260px"></span>`
     : !timeline ? C.empty({ iconName: "chart", title: chartStatus === "error" ? "Prices didn't load" : "No chart for this one", text: chartStatus === "error" ? "Try refreshing." : range === "all" ? "It may have been bought, delisted or never listed in the US." : "Try a longer range.", small: true })
     : html`<div class="chart-wrap" id="stockChart">${stockChart(timeline, { width })}</div>
-      <div class="legend whatif__legend"><span class="legend__item"><span class="key key--you"></span>Price</span><span class="legend__item"><span class="tri tri--buy"></span>Members bought</span><span class="legend__item"><span class="tri tri--sell"></span>Members sold</span></div>
+      <div class="legend whatif__legend"><span class="legend__item"><span class="key key--you"></span>Price</span><span class="legend__item"><span class="tri tri--buy"></span>Bought</span><span class="legend__item"><span class="tri tri--sell"></span>Sold</span></div>
       <p class="stock__note">Bigger marks mean more trades around that time. Prices are adjusted for splits and dividends, so old ones look lower than they were. Options aren't marked.</p>`;
 
   return html`<div class="drawer__stock">
@@ -33,9 +33,9 @@ export function renderStock({ ticker, company, rows, summary, members, quote, ti
       <button type="button" class="icon-btn drawer__close" data-action="close-drawer" aria-label="Close stock page">${icon("x", { size: 18 })}</button>
     </div>
     <div class="drawer__body">
-      ${!rows.length ? C.empty({ iconName: "list", title: `No member has disclosed a trade in ${ticker}` }) : html`
+      ${!rows.length ? C.empty({ iconName: "list", title: `No one here has disclosed a trade in ${ticker}` }) : html`
       <div class="kpis">
-        ${C.kpi({ label: "Members", value: fmtInt(members.length), sub: `${fmtInt(members.filter((m) => m.buys).length)} bought · ${fmtInt(members.filter((m) => m.sells).length)} sold` })}
+        ${C.kpi({ label: "People", value: fmtInt(members.length), sub: `${fmtInt(members.filter((m) => m.buys).length)} bought · ${fmtInt(members.filter((m) => m.sells).length)} sold` })}
         ${C.kpi({ label: "Trades", value: fmtInt(summary.count), sub: `${fmtInt(summary.buys)} buys · ${fmtInt(summary.sells)} sells` })}
         ${C.kpi({ label: "Est. volume", value: fmtMoney(summary.volume), sub: `${fmtMoney(summary.buyVol)} bought`,
           meter: summary.volume ? [{ share: summary.buyVol / summary.volume, color: "var(--buy)" }, { share: summary.sellVol / summary.volume, color: "var(--sell)" }] : null })}
@@ -46,7 +46,7 @@ export function renderStock({ ticker, company, rows, summary, members, quote, ti
         <div class="card__body">${chart}</div>
       </section>
       <section class="drawer__section"><h3>${icon("users", { size: 13 })}Who trades it${members.length > 10 ? ` · top 10 of ${fmtInt(members.length)} by volume` : ""}</h3>
-        <div class="card">${C.table({ caption: `Members trading ${ticker}`, rows: members.slice(0, 10), layout: "compact", columns: [
+        <div class="card">${C.table({ caption: `People trading ${ticker}`, rows: members.slice(0, 10), layout: "compact", columns: [
           { key: "member", label: "Member", render: (m) => html`<span class="cell-row">${C.member(m.member)}${C.party(m.party)}</span>` },
           { key: "trades", label: "Buys / Sells", num: true, render: (m) => html`<span class="t-buy">${m.buys}</span> <span class="is-muted">/</span> <span class="t-sell">${m.sells}</span>` },
           { key: "bought", label: "Bought", num: true, render: (m) => fmtMoney(m.bought) },

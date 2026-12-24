@@ -45,7 +45,7 @@ export function renderFilterbar({ filters, anchor, counts, rosterReady, committe
   const active = activeFilterCount(filters);
   return html`
     <span class="filterbar__label" aria-hidden="true">Filter</span>
-    ${segmented("Chamber", "set-chamber", filters.chamber, [{ id: "all", label: "All" }, { id: "house", label: "House" }, { id: "senate", label: "Senate" }])}
+    ${segmented("Branch or chamber", "set-chamber", filters.chamber, [{ id: "all", label: "All" }, { id: "house", label: "House" }, { id: "senate", label: "Senate" }, { id: "executive", label: "Executive" }])}
     <button type="button" id="partyMenuBtn" class="menu-trigger ${filters.party !== "all" ? "is-active" : ""}" data-action="open-menu" data-menu="party" aria-haspopup="menu" aria-expanded="false">
       ${icon("users", { size: 15 })}<span>${partyLabel}</span>${icon("chevronDown", { size: 14 })}
     </button>
@@ -56,7 +56,7 @@ export function renderFilterbar({ filters, anchor, counts, rosterReady, committe
       ${icon("sliders", { size: 15 })}<span>More filters${extras.length ? ` (${extras.length})` : ""}</span>${icon("chevronDown", { size: 14 })}
     </button>
     <span class="filterbar__divider" aria-hidden="true"></span>
-    ${chipToggle({ key: "watch", label: "Watchlist", iconName: "star", on: filters.watch, count: counts?.watch ?? null, title: "Only members and tickers you've starred" })}
+    ${chipToggle({ key: "watch", label: "Watchlist", iconName: "star", on: filters.watch, count: counts?.watch ?? null, title: "Only people and tickers you've starred" })}
     ${chipToggle({ key: "late", label: "Disclosed late", iconName: "clock", on: filters.late, count: counts?.late ?? null, title: "Disclosed more than 45 days after the trade" })}
     ${chipToggle({ key: "overlap", label: "Committee overlap", iconName: "scale", on: filters.overlap, count: rosterReady ? counts?.overlap ?? null : null, title: "Trades in industries the member's committees oversee" })}
     <div class="filterbar__end">
@@ -80,9 +80,9 @@ export function extraMenu(filters, { committees, states }) {
   return html`<div class="menu__label">More filters</div>
     ${field("state", "State", "Every state", Object.entries(STATES).filter(([id]) => states.has(id)).map(([id, [name]]) => [id, name]).sort((a, b) => (a[1] < b[1] ? -1 : 1)))}
     ${field("industry", "Industry", "Every industry", [...Object.entries(AREA_LABELS), ["other", "Other"]])}
-    ${field("committee", "Member's committee", "Any committee", committees)}
+    ${field("committee", "Committee", "Any committee", committees)}
     ${field("size", "Trade size", "", SIZES)}
-    <p class="menu__note">Committees are for current members only. Sizes use the middle of the reported range.</p>`;
+    <p class="menu__note">Committees and states are for members of Congress. Sizes use the middle of the reported range.</p>`;
 }
 
 export function dateMenu(filters, anchor, dataRange) {

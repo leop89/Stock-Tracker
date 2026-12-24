@@ -8,6 +8,7 @@ export const ENDPOINTS = {
   // Snapshots written by .github/workflows/refresh-data.yml; all the browser ever loads
   trades: "./data/trades.json",
   archive: "./data/archive.json",
+  executive: "./data/executive.json",
   roster: "./data/roster.json",
   prices: "./data/prices.json",
   history: "./data/history.json",

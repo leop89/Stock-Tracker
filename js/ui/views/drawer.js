@@ -11,7 +11,7 @@ import { normName } from "../../data/roster.js";
 
 const PARTY_NAME = { D: "Democrat", R: "Republican", I: "Independent" };
 
-export function renderProfile({ name, rows, summary, leg, committees, hasCommittees, isFollowed, years, topTickers, perfFor, perfSummary }) {
+export function renderProfile({ name, title, rows, summary, leg, committees, hasCommittees, isFollowed, years, topTickers, perfFor, perfSummary }) {
   const p = rows[0]?.party ?? leg?.p ?? "N/A";
   const chamber = rows[0]?.chamber ?? leg?.c ?? "";
   const partyCls = ["D", "R", "I"].includes(p) ? p : "NA";
@@ -22,6 +22,7 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
   const maxArea = Math.max(1, ...industries.map((g) => g.buy + g.sell));
   const maxYear = Math.max(1, ...years.map((y) => y.buy + y.sell));
 
+  const executive = chamber === "Executive";
   const committeeBody = !hasCommittees ? html`<span class="is-muted">Committee data didn't load.</span>`
     : !leg ? html`<span class="is-muted">Couldn't be matched to a member of Congress, so committee data isn't available.</span>`
     : leg.x ? html`<span class="is-muted">Former member of Congress. Committee data covers current members only.</span>`
@@ -35,7 +36,7 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
         <h2 class="drawer__title" id="drawer-title">${name}</h2>
         <div class="drawer__meta">
           ${C.party(p)}<span>${PARTY_NAME[p] ?? "Party unknown"}</span><span class="sep"></span>
-          <span>${chamber}${leg?.s ? html` · ${leg.s}${leg.c === "House" && typeof leg.d === "number" ? `-${leg.d || "AL"}` : ""}` : ""}</span>
+          <span>${title || chamber}${leg?.s && !title ? html` · ${leg.s}${leg.c === "House" && typeof leg.d === "number" ? `-${leg.d || "AL"}` : ""}` : ""}</span>
           ${link ? html`<span class="sep"></span><a href="${link}" target="_blank" rel="noopener noreferrer">Congress.gov ${icon("external", { size: 12 })}</a>` : ""}
         </div>
       </div>
@@ -48,18 +49,19 @@ export function renderProfile({ name, rows, summary, leg, committees, hasCommitt
       <button type="button" class="icon-btn drawer__close" data-action="close-drawer" aria-label="Close profile">${icon("x", { size: 18 })}</button>
     </div>
     <div class="drawer__body">
-      ${!rows.length ? C.empty({ iconName: "users", title: "No trades for this member in the loaded data" }) : html`
+      ${!rows.length ? C.empty({ iconName: "users", title: "No trades found for this person" }) : html`
       <div class="kpis">
         ${C.kpi({ label: "Trades", value: fmtInt(summary.count), sub: `${fmtDate(summary.first)} – ${fmtDate(summary.last)}` })}
         ${C.kpi({ label: "Est. volume", value: fmtMoney(summary.volume), sub: `${fmtInt(summary.buys)} buys · ${fmtInt(summary.sells)} sells`,
           meter: summary.volume ? [{ share: summary.buyVol / summary.volume, color: "var(--buy)" }, { share: summary.sellVol / summary.volume, color: "var(--sell)" }] : null })}
         ${C.kpi({ label: "Buys vs S&P 500", value: perfSummary.value, tone: perfSummary.tone, sub: perfSummary.sub })}
         ${C.kpi({ label: "Disclosed late", value: summary.known ? `${fmtInt(summary.late)} / ${fmtInt(summary.known)}` : "—", sub: summary.medianDelay === null ? "No disclosure dates" : `Median ${summary.medianDelay} days` })}
-        ${C.kpi({ label: "Committee overlap", value: hasCommittees ? fmtInt(summary.overlap) : "—", sub: "trades in overseen areas" })}
+        ${C.kpi({ label: "Committee overlap", value: hasCommittees ? fmtInt(summary.overlap) : "—", sub: executive ? "Congress only" : "trades in overseen areas" })}
         ${C.kpi({ label: "Tickers", value: fmtInt(new Set(rows.map((r) => r.ticker)).size), sub: `Most traded: ${topTickers[0]?.ticker ?? "—"}` })}
       </div>
 
-      <section class="drawer__section"><h3>${icon("landmark", { size: 13 })}Committees</h3>${committeeBody}</section>
+      ${executive ? html`<section class="drawer__section"><h3>${icon("info", { size: 13 })}About these reports</h3><p class="is-muted">Executive branch reports are mostly scanned pages, read by software and cross-checked. Open the official filing before relying on a trade. Trades listed only in a yearly report aren't marked late, because some kinds never had to be reported sooner.${name === "Donald Trump" ? " Bonds and trades whose company name couldn't be tied to one stock symbol are left out." : ""}</p></section>` : ""}
+      ${executive && !leg ? "" : html`<section class="drawer__section"><h3>${icon("landmark", { size: 13 })}Committees</h3>${committeeBody}</section>`}
 
       <div class="drawer-grid">
         <section class="card"><div class="card__body"><div class="drawer__section"><h3>Top tickers by volume</h3>

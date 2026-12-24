@@ -10,7 +10,7 @@ import { toISODate, daysBetween, sideOf } from "../lib/format.js";
  * @property {string} filed       ISO disclosure date ("" if unknown)
  * @property {?number} delayDays  days from trade to disclosure
  * @property {string} member
- * @property {"House"|"Senate"|"N/A"} chamber
+ * @property {"House"|"Senate"|"Executive"|"N/A"} chamber
  * @property {string} ticker
  * @property {string} company
  * @property {string} option      contract if this was an option ("Put $45 expires Sep 20, 2024"), "" for shares
@@ -41,7 +41,7 @@ export function makeTrade(f) {
     filed,
     delayDays,
     member: cleanName(f.member) || "Unknown",
-    chamber: f.chamber === "House" || f.chamber === "Senate" ? f.chamber : "N/A",
+    chamber: f.chamber === "House" || f.chamber === "Senate" || f.chamber === "Executive" ? f.chamber : "N/A",
     ticker: asset.ticker,
     company: asset.company,
     option: f.option || asset.option,

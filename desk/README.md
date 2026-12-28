@@ -8,25 +8,52 @@ The design comes from [an article by Ryven](https://x.com/imryven/status/2136170
 
 ## Set it up (about 15 minutes)
 
-1. Install [Python](https://www.python.org/downloads/) and [Claude Code](https://code.claude.com/docs), and sign in to Claude Code once by running `claude`.
-2. Download this folder: `git clone https://github.com/leop89/Stock-Tracker`, then `cd Stock-Tracker/desk` and `pip install -r requirements.txt`.
-3. Open a free [Alpaca](https://alpaca.markets) account and switch to **paper trading**. Make a paper key there.
-4. Save the key as two environment variables, `ALPACA_KEY` and `ALPACA_SECRET`. Never paste them into a chat, a file in this folder, or GitHub.
-   - Windows: search for "Edit environment variables for your account" and add both.
-   - Mac or Linux: put them in a file outside this folder that only you can read (`chmod 600`), and load it with `source` before using the desk.
-5. Download prices for a few stocks: `python fetch.py SPY`
+You need [Python](https://www.python.org/downloads/) 3.12 or newer, a free [Alpaca](https://alpaca.markets) account, and [Claude Code](https://code.claude.com/docs) for the night ideas. You don't need Alpaca's own software kit.
+
+**1. Get the desk.** In Terminal:
+
+```
+cd ~
+git clone https://github.com/leop89/Stock-Tracker
+cd Stock-Tracker/desk
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+**2. Make a paper key.** In the Alpaca dashboard, switch to **Paper**, find **API Keys** and press **Generate New Keys**. Paper keys usually start with `PK`. Never paste them into a chat, a file or GitHub.
+
+**3. Save the key in your Mac's Keychain.** Each command asks for the value and hides it as you type:
+
+```
+security add-generic-password -a "$USER" -s alpaca-key -w
+security add-generic-password -a "$USER" -s alpaca-secret -w
+```
+
+**4. Add a shortcut** that hands the keys to the desk and nothing else. Paste this whole block once, then open a new Terminal window:
+
+```
+cat >> ~/.zshrc <<'END'
+desk() { ( cd ~/Stock-Tracker/desk && ALPACA_KEY="$(security find-generic-password -s alpaca-key -w)" ALPACA_SECRET="$(security find-generic-password -s alpaca-secret -w)" .venv/bin/python "$@" ) }
+END
+```
+
+**5. Check it works:** `desk alpaca.py` should say "Connected". Then get some prices: `desk fetch.py SPY`
+
+**6. For the night ideas,** run `claude` once and sign in.
+
+On Windows, set `ALPACA_KEY` and `ALPACA_SECRET` under "Edit environment variables for your account", and use `.venv\Scripts\python` in place of `desk` below.
 
 ## Each day
 
 | When | What | Command |
 | --- | --- | --- |
-| Evening, once a week or so | Refresh prices | `python fetch.py SPY` |
-| Night | The AI writes up to three ideas to `ideas.txt` | `python night.py` |
-| Morning | Read the ideas. Test one only if its reasons convince you | `python referee.py SPY momentum_5_1` |
-| If it says PAPER TRADE IT | Place a paper order: shares, buy price, stop price | `python order.py SPY 10 500.00 490.00` |
+| Evening, once a week or so | Refresh prices | `desk fetch.py SPY` |
+| Night | The AI writes up to three ideas to `ideas.txt` | `desk night.py` |
+| Morning | Read the ideas. Test one only if its reasons convince you | `desk referee.py SPY momentum_5_1` |
+| If it says PAPER TRADE IT | Place a paper order: shares, buy price, stop price | `desk order.py SPY 10 500.00 490.00` |
 | Any time | Stop everything | make a file called `KILL` in this folder |
 
-To run the night shift by itself on weekdays at 2am, on Mac or Linux use `crontab -e` and add `0 2 * * 1-5 cd /path/to/desk && python3 night.py >> night.log 2>&1`. On Windows, use Task Scheduler. The computer has to be on. It uses your own Claude plan.
+To run the night shift by itself on weekdays at 2am, on Mac or Linux use `crontab -e` and add `0 2 * * 1-5 cd ~/Stock-Tracker/desk && PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" .venv/bin/python night.py >> night.log 2>&1`. On Windows, use Task Scheduler. The computer has to be on and awake. If `night.log` says it can't sign in, run `desk night.py` yourself in the morning instead. It uses your own Claude plan.
 
 `order.py` only buys. It doesn't sell for you, apart from the stop, and it can't short. You watch the position and decide when to close it in Alpaca.
 

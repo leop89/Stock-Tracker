@@ -1,11 +1,15 @@
 """Talks to Alpaca: market data, and the PAPER trading account only.
 
+usage: python alpaca.py      check that your keys work. It only looks, and never orders anything.
+
 Set ALPACA_KEY and ALPACA_SECRET as environment variables. They are never printed or saved.
 The two addresses below are the only places a request can go, and redirects are refused, so the keys
 can't be sent anywhere else and no setting can point this at a real-money account.
 """
 import json
 import os
+import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,8 +59,27 @@ def call(host, path, query=None, body=None):
             why = str(json.loads(e.read(2000)).get("message", ""))[:200]
         except (ValueError, AttributeError, OSError):
             why = ""
+        # Alpaca's support asks for this ID to trace a problem.
+        trace = re.sub(r"[^\w-]", "", str((e.headers or {}).get("X-Request-ID") or ""))[:64]
+        trace = f" [Request ID {trace}]" if trace else ""
         if e.code >= 500:
-            raise NoAnswer(f"Alpaca had a problem ({e.code})") from None
-        raise Trouble(f"Alpaca said no ({e.code}) {why}".strip()) from None
+            raise NoAnswer(f"Alpaca had a problem ({e.code}){trace}") from None
+        raise Trouble(f"Alpaca said no ({e.code}) {why}".strip() + trace) from None
     except (OSError, ValueError) as e:
         raise NoAnswer(f"no clear answer from Alpaca ({type(e).__name__})") from None
+
+
+def main():
+    try:
+        account = call(PAPER, "/v2/account")
+        call(DATA, "/v2/stocks/bars", dict(symbols="SPY", timeframe="1Day", start="2024-01-02", end="2024-01-03", feed="iex", limit=1))
+        print(f"Connected. Paper account {account['status']}, ${float(account['equity']):,.2f} of pretend money. Prices work too.")
+    except Trouble as e:
+        return f"Not connected: {e}"
+    except (KeyError, TypeError, ValueError):
+        return "Not connected: Alpaca's answer made no sense"
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

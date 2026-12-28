@@ -3,6 +3,7 @@
 *.key
 *.log
 __pycache__/
+.venv/
 prices*.csv
 *.part
 # Your own record and settings stay on your computer

@@ -92,15 +92,37 @@ def outside():
     return False
 
 
+def connection(answer):
+    """(what the connection check says, how many orders it sent)"""
+    asked, out = [], io.StringIO()
+
+    def send(request):
+        asked.append(request)
+        if isinstance(answer, Exception):
+            raise answer
+        return json.dumps(answer).encode()
+    with mock.patch.object(alpaca, "send", send), mock.patch.dict("os.environ", KEYS, clear=True), redirect_stdout(out):
+        result = alpaca.main()
+    return out.getvalue() + str(result), sum(r.data is not None for r in asked)
+
+
+def refusal(code=403, trace="649c5a79da1ab9cb"):
+    return urllib.error.HTTPError("u", code, "x", {"X-Request-ID": trace}, io.BytesIO(b'{"message":"forbidden"}'))
+
+
 def examine(main):
     code, dates, asked, text, _ = fetched(main)
-    denied = fetched(main, error=urllib.error.HTTPError("u", 403, "x", {}, io.BytesIO(b'{"message":"forbidden"}')))
+    denied = fetched(main, error=refusal())
+    good, orders = connection({"status": "ACTIVE", "equity": "100000"})
+    bad = connection(refusal())[0]
     return [
         ("every page is collected", f"{len(dates) if dates else 0} days from {len(asked)} pages", code == 0 and dates == DAYS[:-1]),
         ("today's unfinished price is left out", str(dates[-1]) if isinstance(dates, list) else dates, isinstance(dates, list) and dates[-1] < TODAY),
         ("only the data address is contacted", "", all(r.full_url.startswith("https://data.alpaca.markets/v2/stocks/bars?") for r in asked)),
         ("a broken price saves nothing", "", all(fetched(main, bad=v)[4] == [] for v in (0, -1, float("nan")))),
         ("a refusal saves nothing and says why", denied[0], denied[4] == [] and "forbidden" in str(denied[0])),
+        ("a refusal carries Alpaca's request ID", "", "649c5a79da1ab9cb" in str(denied[0]) and "649c5a79da1ab9cb" in str(fetched(main, error=refusal(503))[0])),
+        ("the connection check says yes or no, and orders nothing", good.strip()[:44], "Connected." in good and orders == 0 and "Not connected" in bad and not any(v in good + bad for v in KEYS.values())),
         ("a feed that never ends is stopped", "", fetched(main, loop=True)[4] == []),
         ("no keys, no request", "", fetched(main, env={})[2] == []),
         ("a live key is refused before any request", "", fetched(main, env={**KEYS, "ALPACA_KEY": "AKLIVE"})[2] == []),
@@ -135,7 +157,16 @@ def leaky_keys():
 real_daily, real_keys = fetch.daily, alpaca.keys
 
 
+def no_trace(host, path, query=None, body=None):
+    try:
+        return real_call(host, path, query, body)
+    except alpaca.Trouble as e:
+        raise type(e)(str(e).split(" [")[0]) from None
+
+
+real_call = alpaca.call
 SABOTAGE = {
+    "drops the request ID": ("a refusal carries Alpaca's request ID", without(alpaca, "call", no_trace)),
     "stops after the first page": ("every page is collected", without(fetch, "daily", first_page_only)),
     "keeps today's unfinished price": ("today's unfinished price is left out", without(fetch, "daily", keep_today)),
     "prints the secret while debugging": ("keys are never printed or put in an address", without(alpaca, "keys", leaky_keys)),

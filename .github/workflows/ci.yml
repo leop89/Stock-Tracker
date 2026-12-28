@@ -24,8 +24,12 @@ jobs:
           npm run typecheck
 
   desk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -33,10 +37,25 @@ jobs:
           python-version: "3.13"
       - name: Desk tests, each run against versions broken on purpose
         working-directory: desk
+        shell: bash
         run: |
           pip install -r requirements.txt
           for t in test_*.py; do echo "::group::$t"; python "$t" || exit 1; echo "::endgroup::"; done
           python parity.py --check
+      - name: Windows setup, with a made-up live key that must reach the desk and be refused
+        if: runner.os == 'Windows'
+        working-directory: desk
+        shell: pwsh
+        run: |
+          cmd /c "setup.cmd nokeys"; if ($LASTEXITCODE) { exit 1 }
+          powershell -NoProfile -Command 'New-Object System.Management.Automation.PSCredential(''AKMADEUP'', (ConvertTo-SecureString ''made/up+secret'' -AsPlainText -Force)) | Export-Clixml ($env:USERPROFILE + ''\alpaca-paper.xml'')'
+          if (Select-String -Quiet 'made/up' "$env:USERPROFILE\alpaca-paper.xml") { throw "the secret was saved unencrypted" }
+          $said = (cmd /c "desk.cmd alpaca.py 2>&1") -join " "; $said
+          if ($LASTEXITCODE -ne 1 -or $said -notmatch "looks like a live key") { throw "the saved key didn't reach the desk" }
+          $got = (cmd /c 'desk.cmd -c "import os; print(os.environ[''ALPACA_SECRET''] == ''made/up+secret'')"') -join ""; $got
+          if ($got -ne "True") { throw "the saved secret came out wrong" }
+          if ($env:ALPACA_KEY) { throw "the key was left behind" }
+          exit 0
 
   browser:
     runs-on: ubuntu-latest

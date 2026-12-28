@@ -549,6 +549,7 @@ describe("disclosures and feeds", () => {
     assert.ok(feeds.has("feeds/all.xml") && feeds.has(memberFeed("Jane Doe")) && feeds.has(tickerFeed("BRK.B")));
     assert.deepEqual([...feedTickers(rows)].sort(), ["BRK.B", "NVDA"]); // OLD is too old
     for (const t of feedTickers(rows)) assert.ok(feeds.has(tickerFeed(t)));
+    assert.deepEqual(["CON", "PRN", "AUX.A", "COM", "CONN", "ACON"].map(tickerFeed), ["CON-stock", "PRN-stock", "AUX-stock.A", "COM", "CONN", "ACON"].map((f) => `feeds/ticker/${f}.xml`));
     const text = feeds.get(memberFeed("Jane Doe"));
     assert.ok(text.includes("Jane Doe disclosed 2 trades") && !text.includes("<Co>") && text.includes("ptr-pdfs/2026/1.pdf"));
     assert.deepEqual(buildFeeds(rows, "https://x.test/"), feeds);

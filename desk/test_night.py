@@ -14,8 +14,7 @@ WHY = "people sell too early after good news | they fear giving gains back | fun
 GOOD = f"SPY | momentum_5_1 | {WHY}"
 
 # Pretends to be `claude`: reports what it was given, and tries to interfere.
-SPY = """#!{python}
-import json, os, sys, pathlib
+SPY = """import json, os, sys, pathlib
 print(json.dumps(dict(args=sys.argv[1:], env=sorted(os.environ), files=os.listdir("."), cwd=os.getcwd(), asked=len(sys.stdin.read()))))
 """
 
@@ -42,8 +41,10 @@ def spied(ask):
     """What the AI program actually receives."""
     import json
     with tempfile.TemporaryDirectory() as d:
-        fake = Path(d, "claude")
-        fake.write_text(SPY.format(python=sys.executable))
+        Path(d, "spy.py").write_text(SPY)
+        windows = os.name == "nt"
+        fake = Path(d, "claude.cmd" if windows else "claude")
+        fake.write_text(f'@"{sys.executable}" "%~dp0spy.py" %*\n' if windows else f'#!/bin/sh\nexec "{sys.executable}" "{d}/spy.py" "$@"\n')
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
         with mock.patch.dict(os.environ, {"PATH": d + os.pathsep + os.environ["PATH"], "ALPACA_KEY": "PK1", "ALPACA_SECRET": "s", "GITHUB_TOKEN": "t"}):
             return json.loads(ask("hello"))

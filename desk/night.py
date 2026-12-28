@@ -10,6 +10,7 @@ its answer and writes ideas.txt. Nothing here can place an order or call the ref
 import datetime as dt
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,7 @@ MOST = 3
 COMMAND = ["claude", "-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands"]
 # Everything else in the environment, keys included, is left out.
 KEEP = {"PATH", "HOME", "USER", "LOGNAME", "LANG", "TMPDIR", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "COMSPEC", "PATHEXT",
-        "TEMP", "TMP", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"}
+        "TEMP", "TMP", "SYSTEMDRIVE", "WINDIR", "HOMEDRIVE", "HOMEPATH", "PROGRAMFILES", "PROGRAMDATA", "CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"}
 
 
 def question(symbols, tried):
@@ -48,8 +49,11 @@ If you have nothing good, answer only: NOTHING"""
 
 def ask(text):
     """The AI's answer. Runs with no tools, a bare environment and an empty folder."""
+    program = shutil.which(COMMAND[0])  # on Windows this may be claude.cmd
+    if not program:
+        raise RuntimeError("Claude Code isn't installed on this computer")
     with tempfile.TemporaryDirectory() as empty:
-        done = subprocess.run(COMMAND, input=text, capture_output=True, text=True, encoding="utf-8", timeout=900, cwd=empty,
+        done = subprocess.run([program, *COMMAND[1:]], input=text, capture_output=True, text=True, encoding="utf-8", timeout=900, cwd=empty,
                               env={k: v for k, v in os.environ.items() if k in KEEP})
     if done.returncode:
         raise RuntimeError(f"the AI stopped with code {done.returncode}. If you haven't signed in to Claude Code on this computer, run `claude` once and do that")

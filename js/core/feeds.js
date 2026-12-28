@@ -36,7 +36,9 @@ export function groupDisclosures(rows, limit = Infinity) {
 /* ---------- Feed addresses ---------- */
 export const memberSlug = (name) => normName(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const memberFeed = (name) => `feeds/member/${memberSlug(name)}.xml`;
-export const tickerFeed = (ticker) => `feeds/ticker/${ticker.replace(/[^A-Z0-9.-]/gi, "")}.xml`;
+// Windows can't hold a file called CON.xml or PRN.xml, so a PC couldn't download the project with one in it.
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i;
+export const tickerFeed = (ticker) => `feeds/ticker/${ticker.replace(/[^A-Z0-9.-]/gi, "").replace(WINDOWS_RESERVED, "$1-stock")}.xml`;
 export const ALL_FEED = "feeds/all.xml";
 
 export function feedTickers(rows) {

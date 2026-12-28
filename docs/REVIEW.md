@@ -235,3 +235,10 @@ A second pass after the archive grew the data 20x. Measured in Chrome; "slow pho
 - **Careful matching.** A symbol must also fit the name beside it, so "CASH" isn't read as Pathward Financial. 4,105 of 6,158 lines matched in Washington and 28 of 78 in San Francisco.
 - **Not included:** California. Its disclosure site asks automated tools to stay out.
 - **Default order** is by office, not by wealth, because the ranges are too wide to rank people fairly.
+
+# v4.3: the desk
+
+- **`desk/`**: a paper-trading desk in Python after Ryven's article, written from scratch. Nine test files, each run against versions broken on purpose.
+- **It reproduces the article's findings**: on pure noise the best of 2,000 rules turns $10,000 into about $27,000, and a planted 15% edge is found 85% of the time with 20 ideas but 28% with 2,000.
+- **Desk tab**: the same rules, judge and gate in JavaScript, checked against Python's answers in CI (`tests/fixtures/desk.json`).
+- **Not tested here**: a real Alpaca account and a real night run, which need the owner's own sign-ins.

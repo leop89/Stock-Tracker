@@ -107,16 +107,16 @@ export function activeFilterCount(f) {
 /* ---------- URL state ---------- */
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-export const TABS = ["overview", "latest", "trades", "explore", "performance", "compare", "whatif", "local"];
+export const TABS = ["overview", "latest", "trades", "explore", "performance", "compare", "whatif", "local", "desk"];
 const SIDES = ["all", "buy", "sell"];
 
 /**
  * Serialize the shareable parts of state to a hash string (no leading #).
  * @param {{filters:object, tab:string, trades:{side:string,outliers:boolean,page:number}, member:string, stock?:string,
  *   whatif?:{who?:string,stake?:number,exit?:boolean}, compare?:{a?:string,b?:string},
- *   local?:{place?:string,level?:string,held?:string,find?:string}}} state
+ *   local?:{place?:string,level?:string,held?:string,find?:string}, desk?:{market?:number}}} state
  */
-export function encodeState({ filters, tab, trades, member, stock = "", whatif = {}, compare = {}, local = {} }) {
+export function encodeState({ filters, tab, trades, member, stock = "", whatif = {}, compare = {}, local = {}, desk = {} }) {
   const p = new URLSearchParams();
   if (tab !== "overview") p.set("tab", tab);
   for (const [k, def] of Object.entries(DEFAULT_FILTERS)) {
@@ -125,20 +125,15 @@ export function encodeState({ filters, tab, trades, member, stock = "", whatif =
     if ((k === "from" || k === "to") && filters.range !== "custom") continue;
     p.set(k, typeof v === "boolean" ? "1" : v);
   }
-  if (trades.side !== "all") p.set("side", trades.side);
-  if (trades.outliers) p.set("outliers", "1");
-  if (trades.page > 1) p.set("page", String(trades.page));
-  if (whatif.who) p.set("who", whatif.who);
-  if (whatif.stake && whatif.stake !== 1000) p.set("stake", String(whatif.stake));
-  if (whatif.exit) p.set("exit", "1");
-  if (compare.a) p.set("a", compare.a);
-  if (compare.b) p.set("b", compare.b);
-  if (local.place && local.place !== "all") p.set("place", local.place);
-  if (local.level && local.level !== "all") p.set("level", local.level);
-  if (local.held) p.set("held", local.held);
-  if (local.find) p.set("find", local.find);
-  if (member) p.set("member", member);
-  if (stock) p.set("stock", stock);
+  // [name in the address, value, the value that needs no mention]
+  for (const [k, v, def] of [
+    ["side", trades.side, "all"], ["outliers", trades.outliers ? 1 : ""], ["page", trades.page, 1],
+    ["who", whatif.who], ["stake", whatif.stake, 1000], ["exit", whatif.exit ? 1 : ""],
+    ["a", compare.a], ["b", compare.b],
+    ["place", local.place, "all"], ["level", local.level, "all"], ["held", local.held], ["find", local.find],
+    ["market", tab === "desk" ? desk.market : ""],
+    ["member", member], ["stock", stock]
+  ]) if (v && v !== def) p.set(String(k), String(v));
   return p.toString();
 }
 
@@ -183,6 +178,7 @@ export function decodeState(hash) {
     },
     compare: { a: (p.get("a") || "").slice(0, 80), b: (p.get("b") || "").slice(0, 80) },
     local: { place: pick("place", ["all", ...Object.keys(PLACES)], "all"), level: pick("level", ["all", ...Object.keys(LEVELS)], "all"), held: cleanTicker(p.get("held")), find: (p.get("find") || "").slice(0, 80) },
+    desk: /^[1-9]\d{0,3}$/.test(p.get("market") || "") ? { market: +p.get("market") } : {},
     member: (p.get("member") || "").slice(0, 80),
     stock: p.get("member") ? "" : cleanTicker(p.get("stock"))
   };

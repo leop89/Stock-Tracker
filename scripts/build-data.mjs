@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { normalizeCapitolTrades } from "../js/data/normalize.js";
 import { compactRoster, createRosterIndex } from "../js/data/roster.js";
 import { parseYahooChart, thinHistory, copyHistory, copyDate, isImplausible, yahooSymbol } from "../js/data/prices.js";
-import { packTrades, unpackTrades, stampAdded, dropRefiled, dropDisclosedBefore, PACK_FORMAT } from "../js/data/archive.js";
+import { packTrades, unpackTrades, stampAdded, dropRefiled, fullerFilings, dropDisclosedBefore, PACK_FORMAT } from "../js/data/archive.js";
 import { SITE_URL, UPSTREAM, RULES, ARCHIVE_CUTOFF } from "../js/config.js";
 import { isBuy, isSell, isoToMs, toISODate, addDays, DAY_MS } from "../js/lib/format.js";
 import { enrich } from "../js/core/analytics.js";
@@ -137,7 +137,9 @@ async function officialTrades(have, { trusted, known }) {
 
   const checked = saved.checked;
   const trades = unpackTrades(saved);
-  const missing = [...house, ...senate].filter((f) => !byFiling.has(f.code) && checked[f.code] === undefined).sort((a, b) => (a.filed < b.filed ? 1 : -1));
+  // The main source cuts off trades around three years old, so filings that reach back that far are read too.
+  const cutShort = (code) => byFiling.get(code).some((t) => t.delayDays > 1000);
+  const missing = [...house, ...senate].filter((f) => (!byFiling.has(f.code) || cutShort(f.code)) && checked[f.code] === undefined).sort((a, b) => (a.filed < b.filed ? 1 : -1));
   let added = 0;
   /** Read each filing; returns the ones that couldn't be read. Stops after five in a row. */
   const readAll = async (filings) => {
@@ -187,8 +189,7 @@ async function buildTrades() {
   }
   if (mainError) status.capitol = { ok: false, error: mainError.message };
 
-  const covered = new Set(main.map((t) => t.filing));
-  extra = extra.filter((t) => !covered.has(t.filing));
+  ({ main, direct: extra } = fullerFilings(main, extra));
   borrowNames(extra, main.concat(archive));
   const combined = dropRefiled(main.concat(extra), memberKey);
   const rows = dropDisclosedBefore(combined, archive, memberKey);

@@ -114,6 +114,17 @@ export function fullerOf(a, b, memberKey) {
 }
 
 /**
+ * When both sources have the same filing, use the one that lists more of it. The main source
+ * leaves out trades over three years old, even when they were only just disclosed.
+ */
+export function fullerFilings(main, direct) {
+  const count = (rows) => { const m = new Map(); for (const t of rows) if (t.filing) m.set(t.filing, (m.get(t.filing) ?? 0) + 1); return m; };
+  const a = count(main), b = count(direct);
+  const useDirect = (f) => (b.get(f) ?? 0) > (a.get(f) ?? 0);
+  return { main: main.filter((t) => !useDirect(t.filing)), direct: direct.filter((t) => useDirect(t.filing)) };
+}
+
+/**
  * A trade reported again in a later or twin filing (an amendment, usually) counts once:
  * keep the filing that lists it most often, and the first date it was disclosed.
  */

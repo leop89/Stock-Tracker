@@ -223,7 +223,8 @@ describe("filters + URL state", () => {
       trades: { side: "buy", outliers: true, page: 3 },
       whatif: { who: "Avery Holt", stake: 100, exit: true },
       compare: { a: "Avery Holt", b: "Jo Lin" },
-      local: { place: "SF", level: "city", held: "AAPL", find: "fire chief" }
+      local: { place: "SF", level: "city", held: "AAPL", find: "fire chief" },
+      desk: {}
     };
     const decoded = decodeState(encodeState(state));
     assert.deepEqual(decoded, state);
@@ -559,6 +560,7 @@ describe("disclosures and feeds", () => {
 });
 
 import { treemap, byState, byIndustry, marketMap, slowest, headlines, compareMembers, searchIndex, suggest, partyFavorites } from "../js/core/explore.js";
+import * as desk from "../js/core/desk.js";
 import { STATES } from "../js/data/states.js";
 import { AREA_LABELS } from "../js/data/areas.js";
 
@@ -624,7 +626,7 @@ test("every published list is kept, including a second change on the same day", 
 
 import { parseHousePTR, parseSenatePTR, houseFilings, senateFilings, toTrades, rangeMiddle, symbolFinder } from "../scripts/official.mjs";
 import { executiveTrades, personName } from "../scripts/executive.mjs";
-import { dropDisclosedBefore } from "../js/data/archive.js";
+import { dropDisclosedBefore, fullerFilings } from "../js/data/archive.js";
 
 describe("official filings", () => {
   const pdf = "ID        Owner Asset                                           Transaction Date                 Notification Amount              Cap.\n                                                                Type                             Date                             Gains >\n                                                                                                                                  $200?\n\n          JT          CBIZ, Inc. Common Stock (CBZ) [ST] S                        11/03/2026 12/04/2026       $1,001 - $15,000\n\n                      F      S       : New\n                      S             O : Morgan Stanley - Select UMA Account # 1\n                      C          : Cash received in lieu of shares due to a Private Equity merger.\n\n\n          JT          Microsoft Corporation - Common            P                 11/11/2026     12/04/2026   $50,001 -\n                      Stock (MSFT) [ST]                                                                       $100,000\n                      F      S      : New\n                      S            O : Morgan Stanley - Portfolio Management Active Assets Account\n                      D           : SEC ID: 49587\n\n\n          JT          Microsoft Corporation - Common            S                 11/11/2026     12/04/2026   $250,001 -\n                      Stock (MSFT) [OP]                                                                       $500,000\n                      F      S      : New\n                      S            O : Morgan Stanley - Portfolio Management Active Assets Account\n                      D           : Call options; Strike price $340; Expires 2/19/2027\n\n          DC          Anthropic, PBC - Class A Common         P             11/27/2026 11/30/2026        $1,001 - $15,000\n                      Stock (ANT) [ST]\n                      F      S     : Deleted\n\n          SP          City Bond 5% Due 2030 [GS]              P             11/27/2026 11/30/2026        $15,001 - $50,000\n* For the complete list of asset type abbreviations\n";
@@ -741,4 +743,52 @@ describe("state and local holdings", () => {
     assert.deepEqual(sortPeople(people, { key: "value", dir: -1 }).map((p) => p.name), ["B", "C", "A"]);
     assert.equal(holdingsTable(people, { AAPL: "Apple Inc" }).rows.length, 4);
   });
+});
+
+describe("desk simulator", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const py = JSON.parse(await readFile(new URL("./fixtures/desk.json", import.meta.url), "utf8"));
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-7, `${what}: ${a} here, ${b} in Python`);
+  test("rules, judge and money gate give the same answers as the Python desk", () => {
+    assert.equal(desk.MENU.length, py.menu);
+    for (const r of py.rules) {
+      assert.equal([...desk.positions(py.close, r.name)].map((h) => "-0+"[h + 1]).join(""), r.held, r.name);
+      const x = desk.returns(py.close, r.name);
+      near(desk.sharpe(x), r.sharpe, r.name);
+      near(desk.confidence(x, 0.02), r.confidence, r.name);
+    }
+    for (const [tries, days, bar] of py.bars) near(desk.luckBar(tries, days), bar, `${tries} tries`);
+    for (const [qty, entry, stop, equity, open, pnl, said] of py.gates) assert.equal(desk.gate({ qty, entry, stop, equity, open, pnl, kill: false }), said);
+  });
+  test("the gate blocks on KILL and on missing numbers", () => {
+    const ok = { qty: 10, entry: 100, stop: 95, equity: 100000, open: 0, pnl: 0, kill: false };
+    assert.equal(desk.gate(ok), "");
+    assert.match(desk.gate({ ...ok, kill: true }), /KILL/);
+    for (const k of ["qty", "entry", "stop", "equity", "open", "pnl"]) assert.match(desk.gate({ ...ok, [k]: NaN }), /missing/);
+  });
+  test("made-up markets: noise fools the search but not the judge; a hidden edge is found", () => {
+    let fooled = 0, found = 0, sealedLooks = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const noise = desk.review(desk.prices(seed, 0), desk.MENU.filter((_, i) => i % 40 === 0), 0);
+      if (noise.confidence > desk.PASS) fooled++; else if (noise.sealed !== null) sealedLooks++;
+      if (desk.review(desk.prices(seed, desk.HIDDEN_EDGE), ["momentum_1_1"], 9).passed) found++;
+    }
+    assert.ok(fooled <= 3, `fooled ${fooled} of 60`);
+    assert.ok(found >= 50, `found ${found} of 60`);
+    assert.equal(sealedLooks, 0, "sealed days shown for a rejected idea");
+    const edges = Array.from({ length: 400 }, (_, i) => desk.hiddenEdge(i + 1)).filter(Boolean).length;
+    assert.ok(edges > 150 && edges < 250, `${edges} of 400 markets have an edge`);
+  });
+  test("more tries raise the bar, and only menu rules run", () => {
+    const close = desk.prices(3, 0);
+    assert.ok(desk.review(close, ["momentum_5_1"], 500).bar > desk.review(close, ["momentum_5_1"], 5).bar);
+    assert.throws(() => desk.positions(close, "momentum_0_1"));
+  });
+});
+
+test("the same filing in both sources: the fuller copy wins, whole, and nothing is counted twice", () => {
+  const rows = (filing, n, from) => Array.from({ length: n }, (_, i) => ({ filing, i, from }));
+  const { main, direct } = fullerFilings([...rows("a", 2, "main"), ...rows("b", 5, "main"), ...rows("", 1, "main")], [...rows("a", 3, "direct"), ...rows("b", 4, "direct"), ...rows("c", 1, "direct")]);
+  assert.deepEqual(main.map((t) => t.filing), ["b", "b", "b", "b", "b", ""]);
+  assert.deepEqual(direct.map((t) => t.filing), ["a", "a", "a", "c"]);
 });

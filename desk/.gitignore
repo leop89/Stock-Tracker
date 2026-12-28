@@ -4,3 +4,9 @@
 *.log
 __pycache__/
 prices*.csv
+*.part
+# Your own record and settings stay on your computer
+trials.csv
+trials.lock
+ideas.txt
+KILL

@@ -1,6 +1,7 @@
 // What buttons and menus do. Markup names an action with data-action; this maps names to code.
 import { SITE_URL, STORAGE, UI } from "../config.js";
 import { ALL_FEED, memberFeed, opml, tickerFeed } from "../core/feeds.js";
+import { MENU } from "../core/desk.js";
 import { DEFAULT_FILTERS, encodeState } from "../core/filters.js";
 import { LEVELS, PLACES } from "../core/holdings.js";
 import { areaLabel } from "../data/areas.js";
@@ -14,8 +15,8 @@ import { $ } from "./dom.js";
 import { copyLink, download, exportView } from "./download.js";
 import { hover } from "./hover.js";
 import { load } from "./load.js";
-import { committeeName, selectCommittees, selectFeedTickers, selectSearch } from "./selectors.js";
-import { data, following, prefs, store, watchlist } from "./state.js";
+import { committeeName, judgeIdeas, selectCommittees, selectFeedTickers, selectSearch } from "./selectors.js";
+import { data, following, newMarket, prefs, store, watchlist } from "./state.js";
 import { closePanel } from "./url.js";
 
 const media = matchMedia("(prefers-color-scheme: light)");
@@ -29,6 +30,20 @@ export const setFilters = (patchF) => store.set((s) => ({ filters: { ...s.filter
 const toggleSort = (current, key, defaultDir = -1) => (current.key === key ? { key, dir: -current.dir } : { key, dir: ["member", "ticker", "company", "chamber", "rank", "name", "office"].includes(key) ? 1 : defaultDir });
 
 export const setLocal = (p) => store.set((s) => ({ local: { ...s.local, shown: UI.localPageSize, open: [], ...p } }));
+export const setDesk = (p) => store.set((s) => ({ desk: { ...s.desk, ...p } }));
+/** Change part of the idea being built, keeping it on the menu. */
+export const setIdea = (p) => store.set((s) => {
+  const idea = { ...s.desk.idea, ...p };
+  idea.days = Math.min(200, Math.max(1, Math.round(+idea.days) || s.desk.idea.days));
+  return { desk: { ...s.desk, idea } };
+});
+const ideaName = ({ kind, days, fast, slow, side }) => (kind === "momentum" ? `momentum_${days}_${side}` : `cross_${fast}_${slow}_${side}`);
+function testIdeas(names) {
+  const d = store.get().desk;
+  if (d.revealed) return;
+  if (names.length === 1 && d.record.some((r) => r.searched === 1 && r.name === names[0])) { toast("That idea is already on the record", "info"); return; }
+  setDesk({ record: [...d.record, judgeIdeas(d, names)] });
+}
 export const setWhatIf = (p) => store.set((s) => ({ whatif: { ...s.whatif, ...p } }));
 
 const watchlistFeeds = () => {
@@ -59,7 +74,7 @@ function viewName(s) {
   if (s.tab === "local" && !s.member && !s.stock) return [s.local.held && `Who owns ${s.local.held}`, s.local.find && `“${s.local.find}”`, PLACES[s.local.place], LEVELS[s.local.level]].filter(Boolean).join(", ") || "State & local";
   const parts = [s.member || s.stock, s.tab === "compare" && s.compare.a && s.compare.b ? `${s.compare.a} vs ${s.compare.b}` : "", s.tab === "whatif" && s.whatif.who ? `Copying ${s.whatif.who}` : "", f.q && `“${f.q}”`, f.ticker, { house: "House", senate: "Senate", executive: "Executive" }[f.chamber], { D: "Democrats", R: "Republicans", I: "Independents" }[f.party],
     f.state && stateName(f.state), f.industry && areaLabel(f.industry), f.committee && committeeName(f.committee), f.size !== "0" && `$${fmtInt(+f.size)}+`, f.watch && "Watchlist", f.late && "Late", f.overlap && "Overlap", f.range !== "all" && rangeLabel(f, data.anchor)].filter(Boolean);
-  return parts.join(", ") || { latest: "Latest", trades: "Trades", explore: "Explore", performance: "Performance", compare: "Compare", whatif: "What if", local: "State & local" }[s.tab] || "";
+  return parts.join(", ") || { latest: "Latest", trades: "Trades", explore: "Explore", performance: "Performance", compare: "Compare", whatif: "What if", local: "State & local", desk: `Desk, market ${s.desk.market}` }[s.tab] || "";
 }
 
 const pickRandom = (list) => list[Math.floor(Math.random() * list.length)];
@@ -154,6 +169,16 @@ export const actions = {
   "more-officials": () => { const { shown, open } = store.get().local; setLocal({ shown: shown + UI.localPageSize, open }); },
   "toggle-official": (el) => { const { shown, open } = store.get().local, k = el.dataset.key; setLocal({ shown, open: open.includes(k) ? open.filter((x) => x !== k) : [...open, k] }); },
   "retry-local": () => store.set({ localStatus: "idle" }),
+  "desk-test": () => testIdeas([ideaName(store.get().desk.idea)]),
+  "desk-random": () => {
+    const name = pickRandom(MENU), [kind, a, b, c] = name.split("_");
+    setIdea(kind === "momentum" ? { kind, days: +a, side: +b } : { kind, fast: +a, slow: +b, side: +c });
+    testIdeas([name]);
+  },
+  "desk-all": () => { if (store.get().desk.record.some((r) => r.searched > 1)) toast("All 2,000 are already on the record", "info"); else testIdeas(MENU); },
+  "desk-reveal": () => setDesk({ revealed: true }),
+  "desk-new": () => setDesk(newMarket()),
+  "desk-kill": () => { const { gate } = store.get().desk; setDesk({ gate: { ...gate, kill: !gate.kill } }); },
   "set-stake": (el) => setWhatIf({ stake: +el.dataset.value }),
   "set-exit": (el) => setWhatIf({ exit: !!el.dataset.value }),
   "sort-picks": (el) => setWhatIf({ pickSort: toggleSort(store.get().whatif.pickSort, el.dataset.key) }),

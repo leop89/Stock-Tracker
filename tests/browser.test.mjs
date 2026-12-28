@@ -262,7 +262,7 @@ test("more filters, saved views and month zoom", () => visit("", async (page) =>
 
 test("every tab fits a phone", () => visit("", async (page) => {
   await loaded(page);
-  for (const t of ["overview", "latest", "trades", "explore", "performance", "compare", "whatif", "local"]) {
+  for (const t of ["overview", "latest", "trades", "explore", "performance", "compare", "whatif", "local", "desk"]) {
     await page.click(`#tab-${t}`);
     await page.waitForTimeout(500);
     await noSidewaysScroll(page);
@@ -404,9 +404,9 @@ test("State & local: filters, typing, a stock's holders, details, links and expo
 
 test("the whole row of tabs is reachable at every width", () => visit("", async (page) => {
   await loaded(page);
-  for (const width of [400, 761, 960, 1010, 1100, 1141, 1300, 1501]) {
+  for (const width of [400, 761, 960, 1010, 1100, 1251, 1300, 1501, 1601]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const tab of ["trades", "local"]) {
+    for (const tab of ["trades", "local", "desk"]) {
       await page.click(`#tab-${tab}`);
       await page.waitForTimeout(250);
       await noSidewaysScroll(page);
@@ -416,4 +416,37 @@ test("the whole row of tabs is reachable at every width", () => visit("", async 
       assert.ok(!meta?.width || row.x + row.width <= meta.x + 1, `tabs run into the summary at ${width}px`);
     }
   }
+}));
+
+test("Desk: test ideas, reveal, a shareable market, the money gate and export", () => visit("#tab=desk&market=3", async (page) => {
+  const said = page.locator(".desk__result .desk__verdict");
+  await page.waitForSelector("#view-desk .card");
+  assert.equal(await page.locator("#filterbar").isVisible(), false);
+  await page.fill("[data-key=days]", "1");
+  await page.click("[data-action=desk-test]"); // market 3 hides a pattern that this idea matches
+  await said.waitFor();
+  assert.equal((await said.innerText()).trim(), "Paper trade it");
+  await page.click("[data-action=desk-test]"); // again: refused, not counted
+  assert.equal(await page.locator(".desk__record tbody tr").count(), 1);
+  await page.click("[data-action=desk-all]");
+  await page.waitForFunction(() => document.querySelectorAll(".desk__record tbody tr").length === 2);
+  assert.match(await page.locator(".desk__record tbody tr").first().innerText(), /^\s*2,001/);
+  await page.click("[data-action=desk-reveal]");
+  assert.match(await page.locator(".desk__answer").innerText(), /There was a real pattern/);
+  assert.ok(await page.locator("[data-action=desk-test]").isDisabled());
+
+  const verdict = () => page.locator("[aria-labelledby=desk-money] .desk__verdict").innerText();
+  assert.match(await verdict(), /Allowed/);
+  await page.locator("[data-input=gate][data-key=qty]").fill("");
+  await page.locator("[data-input=gate][data-key=qty]").pressSequentially("101", { delay: 40 });
+  await page.waitForFunction(() => /the most is 100 shares/.test(document.querySelector("[aria-labelledby=desk-money]").textContent));
+  assert.equal(await page.locator("[data-input=gate][data-key=qty]").inputValue(), "101");
+  await page.locator("[data-input=gate][data-key=qty]").fill("10");
+  await page.click("[data-action=desk-kill]");
+  await page.waitForFunction(() => /The KILL switch is on/.test(document.querySelector("[aria-labelledby=desk-money]").textContent));
+
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#view-desk [data-action=export-view]")]);
+  assert.equal(file.suggestedFilename(), "desk-market-3.csv");
+  await page.click("[data-action=desk-new]");
+  await page.waitForFunction(() => !/market=3(&|$)/.test(location.hash) && !document.querySelector(".desk__record"));
 }));

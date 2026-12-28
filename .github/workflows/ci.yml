@@ -23,6 +23,21 @@ jobs:
           npm run lint
           npm run typecheck
 
+  desk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Desk tests, each run against versions broken on purpose
+        working-directory: desk
+        run: |
+          pip install -r requirements.txt
+          for t in test_*.py; do echo "::group::$t"; python "$t" || exit 1; echo "::endgroup::"; done
+          python parity.py --check
+
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10

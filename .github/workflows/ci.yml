@@ -56,6 +56,15 @@ jobs:
           if ($got -ne "True") { throw "the saved secret came out wrong" }
           if ($env:ALPACA_KEY) { throw "the key was left behind" }
           exit 0
+      - name: The one-file installer, twice, as it would run on a new PC
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          copy desk\install.cmd "%TEMP%\install.cmd"
+          cd /d "%TEMP%"
+          call install.cmd nokeys || exit /b 1
+          call install.cmd nokeys || exit /b 1
+          "%USERPROFILE%\Stock-Tracker\desk\.venv\Scripts\python.exe" "%USERPROFILE%\Stock-Tracker\desk\test_gate.py"
 
   browser:
     runs-on: ubuntu-latest

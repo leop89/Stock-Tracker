@@ -1,0 +1,6 @@
+# Keys and account data never go to GitHub
+.env*
+*.key
+*.log
+__pycache__/
+prices*.csv

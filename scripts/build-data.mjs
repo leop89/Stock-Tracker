@@ -207,7 +207,15 @@ async function buildExecutive() {
   const path = join(DATA, "executive.json");
   const prev = await readJSON(path);
   const load = async (file, etag) => {
-    const res = await fetch(REPO + file, { headers: { "User-Agent": UA, ...(etag ? { "If-None-Match": etag } : {}) }, signal: AbortSignal.timeout(120_000) });
+    const ask = () => fetch(REPO + file, { headers: { "User-Agent": UA, ...(etag ? { "If-None-Match": etag } : {}) }, signal: AbortSignal.timeout(120_000) });
+    let res = await ask().catch(() => null);
+    for (const wait of [15_000, 60_000]) { // short outages happen; a refusal (4xx) is final
+      if (res && res.status < 500) break;
+      log(`  ${file}: ${res ? `HTTP ${res.status}` : "no answer"}, trying again in ${wait / 1000} s`);
+      await sleep(wait);
+      res = await ask().catch(() => null);
+    }
+    if (!res) throw new Error(`no answer for ${file}`);
     if (res.status === 304) return null;
     if (!res.ok) throw new Error(`HTTP ${res.status} ${file}`);
     return { json: await res.json(), etag: res.headers.get("etag") ?? "" };

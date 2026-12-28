@@ -14,6 +14,8 @@ You need a free [Alpaca](https://alpaca.markets) account. Alpaca's own software 
 
 ### On a Windows PC
 
+The quick way: download [`install.cmd`](install.cmd) and double-click it. It does everything below except the last step. To do it by hand:
+
 1. Press Start, type `cmd`, and open **Command Prompt**. Paste this, and say yes if Windows asks:
 
    ```

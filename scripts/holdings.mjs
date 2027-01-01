@@ -158,11 +158,19 @@ function sfOffice(row) {
   return "";
 }
 
+/**
+ * The latest December 31 that everyone should have filed for. Statements are due in April, so until
+ * May the year before last is still the newest complete one, even if a few people file early.
+ */
+export function lastDue(today) {
+  return `${today.getUTCFullYear() - (today.getUTCMonth() >= 4 ? 1 : 2)}-12-31`;
+}
+
 /** Rows of the city's Schedule A-1 dataset → each listed official's latest yearly statement. */
-export function sanFranciscoPeople(rows, resolve) {
+export function sanFranciscoPeople(rows, resolve, today = new Date()) {
   const byFiler = Map.groupBy(rows, (r) => r.filerid);
   // Someone who left office files a last statement partway through a year and no yearly one after.
-  const lastYearly = rows.map((r) => day(r.periodend)).filter((d) => d.endsWith("-12-31") && d <= new Date().toISOString().slice(0, 10)).sort().pop() ?? "";
+  const lastYearly = rows.map((r) => day(r.periodend)).filter((d) => d.endsWith("-12-31") && d <= lastDue(today)).sort().pop() ?? "";
   const people = [], stats = { officials: 0, lines: 0, matched: 0 };
   for (const list of byFiler.values()) {
     const newest = list.reduce((a, r) => (r.periodend > a.periodend || (r.periodend === a.periodend && r.filingdate > a.filingdate) ? r : a));
@@ -201,7 +209,7 @@ async function pages(base, query, userAgent) {
 /** @returns {Promise<object>} the contents of data/holdings.json */
 export async function buildHoldings({ known, userAgent, log }) {
   const { resolve, names } = stockMatcher(known);
-  const since = `${new Date().getUTCFullYear() - 2}-12-31`; // the last two yearly statements
+  const since = `${+lastDue(new Date()).slice(0, 4) - 1}-12-31`; // the last two yearly statements
   const [wa, sf] = await Promise.all([
     pages(WASHINGTON, { $select: "person_id,name,receipt_date,period_end,json,url,offices", $where: `period_end >= '${since}' AND json IS NOT NULL` }, userAgent).then((r) => washingtonPeople(r, resolve)),
     pages(SAN_FRANCISCO, { $select: "filerid,filingid,filername,filingdate,offices,periodend,fairmarketvalue,nameofbusinessentity,datedisposed", $where: `periodend >= '${since}' AND natureofinvestment != 'Partnership' AND (${SF_QUERY})` }, userAgent).then((r) => sanFranciscoPeople(r, resolve))

@@ -38,12 +38,6 @@ export function exportView() {
     toast("CSV downloaded", "download");
     return;
   }
-  if (s.tab === "desk") {
-    downloadCSV(`desk-market-${s.desk.market}.csv`, ["Tries so far", "Rule", "Ideas searched", "Score", "Luck alone", "Confidence", "Sealed years", "Verdict"],
-      s.desk.record.map((r) => [r.tries, r.name, r.searched, r.score.toFixed(3), r.bar.toFixed(3), r.confidence.toFixed(4), r.sealed?.toFixed(3) ?? "", r.passed ? "Paper trade" : "Reject"]));
-    toast("CSV downloaded", "download");
-    return;
-  }
   if (s.loading) return;
   const { rows } = filtered();
   if (s.tab === "performance") {

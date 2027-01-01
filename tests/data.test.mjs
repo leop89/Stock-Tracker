@@ -74,7 +74,7 @@ test("state and local holdings: believable, known offices only, and nothing pers
 
 test("every file name works on Windows, so a PC can download the project", async () => {
   const { readdir } = await import("node:fs/promises");
-  for (const dir of ["feeds", "data", "desk"]) {
+  for (const dir of ["feeds", "data"]) {
     const names = await readdir(new URL(`../${dir}/`, import.meta.url), { recursive: true });
     assert.deepEqual(names.filter((n) => /(^|[\\/])(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)), []);
   }

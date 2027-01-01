@@ -9,7 +9,6 @@ import { stockMembers } from "../core/stock.js";
 import { AREA_LABELS } from "../data/areas.js";
 import { STATES, stateName } from "../data/states.js";
 import { mostHeld, selectPeople, sortPeople } from "../core/holdings.js";
-import * as desk from "../core/desk.js";
 import { memoize } from "../lib/store.js";
 import { data, following, lastSeen, store, watchlist } from "./state.js";
 
@@ -106,14 +105,6 @@ export function selectLocal(s) {
   const { pool, shown, top } = selectPool(data.local, place, level, held, find);
   return { pool, top, sorted: sortPeople(shown, sort), names: data.local.names, reviewed: data.local.reviewed };
 }
-
-const selectMarket = memoize((market) => { const edge = desk.hiddenEdge(market); return { edge, close: desk.prices(market, edge) }; });
-/** Put ideas to the referee, after everything already on the record. */
-export const judgeIdeas = (d, names) => desk.review(selectMarket(d.market).close, names, d.record.at(-1)?.tries ?? 0);
-export const selectDesk = memoize((d) => {
-  const { edge, close } = selectMarket(d.market), last = d.record.at(-1);
-  return { last, edge, days: close.length, points: last ? desk.growth(close, last.name, last.sealed === null ? desk.BUILD_DAYS : close.length) : [] };
-});
 
 export const selectNews = memoize((rowsVersion) => headlines(data.rows));
 export const selectSearch = memoize((rowsVersion) => searchIndex(data.rows, { states: STATES, industries: AREA_LABELS }));

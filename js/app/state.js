@@ -27,9 +27,6 @@ export const data = {
   anchor: ""
 };
 
-/** A fresh made-up market for the Desk tab, with nothing tried yet. */
-export const newMarket = (market = 1 + Math.floor(Math.random() * 9999)) => ({ market, record: [], revealed: false });
-
 export const initial = decodeState(location.hash);
 export const store = createStore({
   ...initial,
@@ -39,10 +36,6 @@ export const store = createStore({
   lbAll: false,
   whatif: { ...initial.whatif, rankSort: { key: "rank", dir: 1 }, pickSort: { key: "gain", dir: -1 }, rankAll: false, picksAll: false },
   local: { ...initial.local, sort: { key: "office", dir: 1 }, shown: UI.localPageSize, open: [] },
-  desk: {
-    ...newMarket(initial.desk.market), idea: { kind: "momentum", days: 5, fast: 10, slow: 50, side: 1 },
-    gate: { equity: "100000", entry: "100", stop: "95", qty: "50", open: "2", pnl: "-300", kill: false }
-  },
   localStatus: "idle", // idle | loading | ready | error
   historyStatus: "idle", // idle | loading | ready | error
   theme: savedTheme,

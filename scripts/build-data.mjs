@@ -127,11 +127,14 @@ async function officialTrades(have, { trusted, known }) {
     for (const list of [house, senate]) {
       const sample = list.filter((f) => !f.scanned && byFiling.has(f.code)).sort((a, b) => (a.filed < b.filed ? 1 : -1)).slice(0, 4);
       for (const f of sample) {
-        const mine = ((await source.read(f)) ?? []).map(tradeKey);
+        let mine;
+        try { mine = ((await source.read(f)) ?? []).map(tradeKey); }
+        catch (err) { log(`  couldn't reread ${f.code}: ${err.message}`); break; } // refused: don't keep asking that site
         for (const t of byFiling.get(f.code)) { const i = mine.indexOf(tradeKey(t)); all++; if (i !== -1) { same++; mine.splice(i, 1); } }
       }
     }
     log(`  official readers agree on ${same} of ${all} trades`);
+    if (!all) throw new Error("no official filing could be reread to check the readers");
     if (all >= 10 && same / all < 0.7) throw new Error(`the official filings no longer read correctly (${same} of ${all} trades match)`);
   }
 
@@ -405,7 +408,15 @@ await step("archive", ensureArchive);
 await step("trades", async () => ({ count: (await buildTrades()).length }));
 await step("executive", buildExecutive);
 if (!args.has("--skip-prices")) await step("prices", async () => buildPrices(await allTrades()));
-await step("holdings", async () => { const json = await buildHoldings({ known: await allTrades(), userAgent: UA, log }); await writeJSON(join(DATA, "holdings.json"), json); return { count: json.people.length }; });
+await step("holdings", async () => {
+  const json = await buildHoldings({ known: await allTrades(), userAgent: UA, log }), old = await readJSON(join(DATA, "holdings.json"));
+  for (const place of ["WA", "SF"]) { // a sudden drop is a problem with the source or this reader, not real news
+    const [now, was] = [json, old].map((j) => j?.people.filter((p) => p.place === place).length ?? 0);
+    if (!now || now < was * 0.6) throw new Error(`${place}: only ${now} officials, down from ${was}`);
+  }
+  await writeJSON(join(DATA, "holdings.json"), json);
+  return { count: json.people.length };
+});
 await step("feeds", writeFeeds);
 await step("signals", writeSignals);
 

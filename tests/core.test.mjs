@@ -13,7 +13,7 @@ import {
   tradePerformance, buildLeaderboard, sortRows, latestDate
 } from "../js/core/analytics.js";
 import { applyFilters, resolveRange, encodeState, decodeState, DEFAULT_FILTERS, activeFilterCount } from "../js/core/filters.js";
-import { sanFranciscoPeople, stockMatcher, washingtonPeople } from "../scripts/holdings.mjs";
+import { lastDue, sanFranciscoPeople, stockMatcher, washingtonPeople } from "../scripts/holdings.mjs";
 import { holdingsTable, mostHeld, preparePeople, selectPeople, sortPeople } from "../js/core/holdings.js";
 
 describe("html templating", () => {
@@ -223,8 +223,7 @@ describe("filters + URL state", () => {
       trades: { side: "buy", outliers: true, page: 3 },
       whatif: { who: "Avery Holt", stake: 100, exit: true },
       compare: { a: "Avery Holt", b: "Jo Lin" },
-      local: { place: "SF", level: "city", held: "AAPL", find: "fire chief" },
-      desk: {}
+      local: { place: "SF", level: "city", held: "AAPL", find: "fire chief" }
     };
     const decoded = decodeState(encodeState(state));
     assert.deepEqual(decoded, state);
@@ -561,7 +560,6 @@ describe("disclosures and feeds", () => {
 });
 
 import { treemap, byState, byIndustry, marketMap, slowest, headlines, compareMembers, searchIndex, suggest, partyFavorites } from "../js/core/explore.js";
-import * as desk from "../js/core/desk.js";
 import { STATES } from "../js/data/states.js";
 import { AREA_LABELS } from "../js/data/areas.js";
 
@@ -732,6 +730,14 @@ describe("state and local holdings", () => {
     assert.deepEqual(people[0].holdings, [["AAPL", 10000, 100000], ["AMZN", 2000, 10000, "2025-05-06"]]);
     assert.doesNotMatch(JSON.stringify(people), SECRET);
   });
+  test("San Francisco: someone filing early for the new year doesn't push everyone else out", () => {
+    const row = (id, periodend) => ({ filerid: id, filingid: id, filername: `Roe, ${id}`, filingdate: "2027-01-01T00:00:00.000", periodend: `${periodend}T00:00:00.000`, offices: "Supervisor --- Board of Supervisors", nameofbusinessentity: "Apple", fairmarketvalue: "10000" });
+    const names = (today) => sanFranciscoPeople([row("A", "2026-12-31"), row("B", "2025-12-31"), row("C", "2025-06-30")], resolve, new Date(today)).people.map((p) => p.name);
+    assert.deepEqual(names("2026-12-31"), ["A Roe", "B Roe"]);
+    assert.deepEqual(names("2027-01-01"), ["A Roe", "B Roe"]);
+    assert.deepEqual(names("2027-05-01"), ["A Roe"], "by May everyone has filed");
+    assert.deepEqual(["2026-12-31", "2027-01-01", "2027-04-30", "2027-05-01"].map((d) => lastDue(new Date(d))), ["2025-12-31", "2025-12-31", "2025-12-31", "2026-12-31"]);
+  });
   test("page: totals skip what was sold, filters combine, and an open-ended range sorts highest", () => {
     const person = (name, holdings, o = {}) => ({ name, title: "Mayor", body: "Renton", group: "city", place: "WA", holdings, ...o });
     const people = preparePeople({ names: { AAPL: "Apple Inc", AMZN: "Amazon.com Inc" }, people: [person("A", [["AAPL", 0, 30000]]), person("B", [["AAPL", 100000, 0], ["AMZN", 2000, 10000, "2025-05-06"]]), person("C", [["AMZN", 100000, 200000]], { place: "SF", body: "San Francisco" })] });
@@ -743,47 +749,6 @@ describe("state and local holdings", () => {
     assert.deepEqual(pick({ place: "WA", find: "renton amazon" }).shown.map((p) => p.name), ["B"]);
     assert.deepEqual(sortPeople(people, { key: "value", dir: -1 }).map((p) => p.name), ["B", "C", "A"]);
     assert.equal(holdingsTable(people, { AAPL: "Apple Inc" }).rows.length, 4);
-  });
-});
-
-describe("desk simulator", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const py = JSON.parse(await readFile(new URL("./fixtures/desk.json", import.meta.url), "utf8"));
-  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-7, `${what}: ${a} here, ${b} in Python`);
-  test("rules, judge and money gate give the same answers as the Python desk", () => {
-    assert.equal(desk.MENU.length, py.menu);
-    for (const r of py.rules) {
-      assert.equal([...desk.positions(py.close, r.name)].map((h) => "-0+"[h + 1]).join(""), r.held, r.name);
-      const x = desk.returns(py.close, r.name);
-      near(desk.sharpe(x), r.sharpe, r.name);
-      near(desk.confidence(x, 0.02), r.confidence, r.name);
-    }
-    for (const [tries, days, bar] of py.bars) near(desk.luckBar(tries, days), bar, `${tries} tries`);
-    for (const [qty, entry, stop, equity, open, pnl, said] of py.gates) assert.equal(desk.gate({ qty, entry, stop, equity, open, pnl, kill: false }), said);
-  });
-  test("the gate blocks on KILL and on missing numbers", () => {
-    const ok = { qty: 10, entry: 100, stop: 95, equity: 100000, open: 0, pnl: 0, kill: false };
-    assert.equal(desk.gate(ok), "");
-    assert.match(desk.gate({ ...ok, kill: true }), /KILL/);
-    for (const k of ["qty", "entry", "stop", "equity", "open", "pnl"]) assert.match(desk.gate({ ...ok, [k]: NaN }), /missing/);
-  });
-  test("made-up markets: noise fools the search but not the judge; a hidden edge is found", () => {
-    let fooled = 0, found = 0, sealedLooks = 0;
-    for (let seed = 1; seed <= 60; seed++) {
-      const noise = desk.review(desk.prices(seed, 0), desk.MENU.filter((_, i) => i % 40 === 0), 0);
-      if (noise.confidence > desk.PASS) fooled++; else if (noise.sealed !== null) sealedLooks++;
-      if (desk.review(desk.prices(seed, desk.HIDDEN_EDGE), ["momentum_1_1"], 9).passed) found++;
-    }
-    assert.ok(fooled <= 3, `fooled ${fooled} of 60`);
-    assert.ok(found >= 50, `found ${found} of 60`);
-    assert.equal(sealedLooks, 0, "sealed days shown for a rejected idea");
-    const edges = Array.from({ length: 400 }, (_, i) => desk.hiddenEdge(i + 1)).filter(Boolean).length;
-    assert.ok(edges > 150 && edges < 250, `${edges} of 400 markets have an edge`);
-  });
-  test("more tries raise the bar, and only menu rules run", () => {
-    const close = desk.prices(3, 0);
-    assert.ok(desk.review(close, ["momentum_5_1"], 500).bar > desk.review(close, ["momentum_5_1"], 5).bar);
-    assert.throws(() => desk.positions(close, "momentum_0_1"));
   });
 });
 
